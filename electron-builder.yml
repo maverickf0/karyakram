@@ -1,0 +1,46 @@
+appId: com.karyakramsuchi.desktop
+productName: KaryaKram Suchi
+copyright: Copyright (c) 2026 KaryaKram Suchi
+
+publish:
+  provider: github
+  owner: maverickf0
+  repo: karyakram
+  releaseType: release
+
+directories:
+  output: dist-electron
+  buildResources: assets
+
+files:
+  - electron/**/*
+  - package.json
+
+extraResources:
+  - from: .next/standalone
+    to: next-app
+    filter:
+      - "**/*"
+      - "!data/**"
+  - from: assets/karyakram-suchi.ico
+    to: assets/karyakram-suchi.ico
+
+asar: true
+npmRebuild: true
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/karyakram-suchi.ico
+  artifactName: KaryaKram-Suchi-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: KaryaKram Suchi
+  uninstallDisplayName: KaryaKram Suchi

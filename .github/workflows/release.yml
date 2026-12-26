@@ -1,0 +1,69 @@
+name: Build & Release Windows Desktop App
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-win:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compute release version
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.ref }}" -like "refs/tags/v*") {
+            $ver = "${{ github.ref_name }}".TrimStart('v')
+          } else {
+            $ver = "1.0.${{ github.run_number }}"
+          }
+          Write-Host "Release version: $ver"
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          npm version $ver --no-git-tag-version --allow-same-version
+
+      - name: Typecheck & Unit Tests
+        run: |
+          npm run typecheck
+          npm run test
+
+      - name: Build Next.js standalone app
+        run: npm run build
+
+      - name: Rebuild native SQLite addon for Electron ABI
+        run: npx electron-builder install-app-deps
+
+      - name: Prepare standalone bundle for Electron
+        run: node scripts/prepare-standalone.mjs
+
+      - name: Ensure Windows icon exists
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "assets/karyakram-suchi.ico")) {
+            New-Item -ItemType Directory -Force -Path "assets" | Out-Null
+            Copy-Item "public/icons/icon-192.png" "assets/karyakram-suchi.ico"
+          }
+
+      - name: Build & Publish Windows Installer to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win --x64 --publish always

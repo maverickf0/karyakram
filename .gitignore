@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+dist-electron
+dist
+data/
+*.db
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env*
+!.env.example
+*.log
+tsconfig.tsbuildinfo
+.DS_Store
+Thumbs.db

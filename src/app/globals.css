@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+:root {
+  --brand-navy: #1e3a5f;
+  --brand-navy-hover: #152b47;
+  --brand-amber: #b45309;
+  --highlight-yellow: #fff3bf;
+  --ink-primary: #111827;
+  --ink-secondary: #334155;
+}
+
+html {
+  font-size: 16px;
+}
+
+body {
+  font-family: "Mukta", "Noto Sans Devanagari", "Nirmala UI", system-ui, sans-serif;
+  background-color: #f5f5f2;
+  color: var(--ink-primary);
+  font-size: 1rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+input,
+select,
+textarea,
+button {
+  font-family: inherit;
+}
+
+/* Clean single focus ring (no double border on inputs/selects) */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: #1e3a5f;
+  box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.14);
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #1e3a5f;
+  outline-offset: 2px;
+}
+
+/* Smooth print styles for A4 Portrait & Landscape */
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-family: "Mukta", "Noto Sans Devanagari", "Nirmala UI", sans-serif !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-canvas {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .print-table thead {
+    display: table-header-group;
+  }
+
+  .print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .city-group-row {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .day-section-break {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .day-section-break:first-child {
+    break-before: auto;
+    page-break-before: auto;
+  }
+
+  .day-heading {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}
+
+.a4-paper-portrait {
+  width: 210mm;
+  min-height: 297mm;
+}
+
+.a4-paper-landscape {
+  width: 297mm;
+  min-height: 210mm;
+}
+
+.row-highlighted {
+  background-color: var(--highlight-yellow) !important;
+}
+
+@media print {
+  .print-bw .row-highlighted {
+    background-color: #ffffff !important;
+    font-weight: 700;
+  }
+  .print-bw .row-highlighted td:first-child {
+    border-left: 3px solid #000000 !important;
+  }
+}
