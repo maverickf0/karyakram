@@ -1,6 +1,8 @@
 {
   "name": "karyakram-suchi",
   "version": "1.0.0",
+  "description": "Offline-first program schedule manager with Hindi/English/Hinglish, A4 print, Excel export, and mobile Wi-Fi sync",
+  "author": "KaryaKram Suchi",
   "private": true,
   "main": "electron/main.cjs",
   "scripts": {
