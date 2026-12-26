@@ -49,8 +49,14 @@ jobs:
       - name: Build Next.js standalone app
         run: npm run build
 
-      - name: Rebuild native SQLite addon for Electron ABI
-        run: npx electron-builder install-app-deps
+      - name: Install prebuilt SQLite addon for Electron 35.7.5
+        shell: pwsh
+        run: |
+          $electronVer = (node -p "require('./node_modules/electron/package.json').version").Trim()
+          Write-Host "Fetching better-sqlite3 prebuild for Electron $electronVer (win32-x64)..."
+          Push-Location node_modules/better-sqlite3
+          npx prebuild-install --runtime=electron --target=$electronVer --platform=win32 --arch=x64 --force
+          Pop-Location
 
       - name: Prepare standalone bundle for Electron
         run: node scripts/prepare-standalone.mjs
