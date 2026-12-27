@@ -317,7 +317,6 @@ function MobileAppInner() {
       }
       if (bad.length > 0) {
         nextErrors.phone = `कृपया सही 10-अंकीय फ़ोन नंबर लिखें (${bad.join(', ')})।`;
-        setShowMore(true);
       }
     }
 
@@ -728,10 +727,37 @@ function MobileAppInner() {
             )}
           </div>
 
-          {/* 3. Date + Quick Chips + Multi-Day */}
+          {/* 3. Phone Number (always visible near the top!) */}
+          <div>
+            <label htmlFor="m-phone" className={labelCls}>
+              3. फ़ोन नंबर (10 अंक)
+            </label>
+            <input
+              id="m-phone"
+              type="tel"
+              inputMode="tel"
+              aria-invalid={Boolean(errors.phone)}
+              aria-describedby={errors.phone ? 'err-phone' : undefined}
+              value={phoneInput}
+              onChange={(e) => {
+                setPhoneInput(e.target.value);
+                if (errors.phone) setErrors((p) => ({ ...p, phone: undefined }));
+              }}
+              placeholder="9575861077, 7479449442"
+              className={`${inputCls} ${errors.phone ? 'border-red-600 bg-red-50' : ''}`}
+            />
+            {errors.phone && (
+              <p id="err-phone" role="alert" className="mt-1.5 flex items-center gap-1.5 text-sm font-bold text-red-700">
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {errors.phone}
+              </p>
+            )}
+          </div>
+
+          {/* 4. Date + Quick Chips + Multi-Day */}
           <fieldset className="space-y-2.5 rounded-xl border-2 border-slate-200 bg-slate-50 p-3.5">
             <div className="flex items-center justify-between">
-              <legend className="text-base font-bold text-slate-900">3. दिनांक</legend>
+              <legend className="text-base font-bold text-slate-900">4. दिनांक</legend>
               <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
                 <input
                   type="checkbox"
@@ -811,7 +837,7 @@ function MobileAppInner() {
 
           {/* 4. Time */}
           <fieldset className="space-y-2.5 rounded-xl border-2 border-slate-200 bg-slate-50 p-3.5">
-            <legend className="text-base font-bold text-slate-900">4. समय</legend>
+            <legend className="text-base font-bold text-slate-900">5. समय</legend>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
@@ -867,10 +893,10 @@ function MobileAppInner() {
             )}
           </fieldset>
 
-          {/* 5. Venue */}
+          {/* 6. Venue */}
           <TranslitInput
             id="m-venue"
-            label="5. स्थान / पता"
+            label="6. स्थान / पता"
             offlineDirect
             value={venueHi}
             onChange={setVenueHi}
@@ -878,10 +904,10 @@ function MobileAppInner() {
             inputClassName={inputCls}
           />
 
-          {/* 6. Description */}
+          {/* 7. Description */}
           <TranslitInput
             id="m-desc"
-            label="6. विवरण / अन्य जानकारी"
+            label="7. विवरण / अन्य जानकारी"
             multiline
             offlineDirect
             value={description}
@@ -916,34 +942,11 @@ function MobileAppInner() {
               onClick={() => setShowMore((v) => !v)}
               className="flex min-h-[50px] w-full items-center justify-between px-4 text-left text-base font-bold text-[#1E3A5F]"
             >
-              <span>{showMore ? 'कम विवरण दिखाएँ' : '+ और विवरण (फ़ोन नंबर, आयोजक)'}</span>
+              <span>{showMore ? 'कम विवरण दिखाएँ' : '+ और विवरण (आयोजक / परिवार)'}</span>
               {showMore ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
             </button>
             {showMore && (
               <div className="space-y-3 border-t border-slate-200 p-4">
-                <div>
-                  <label htmlFor="m-phone" className={labelCls}>
-                    फ़ोन नंबर (10 अंक)
-                  </label>
-                  <input
-                    id="m-phone"
-                    type="tel"
-                    inputMode="tel"
-                    aria-invalid={Boolean(errors.phone)}
-                    value={phoneInput}
-                    onChange={(e) => {
-                      setPhoneInput(e.target.value);
-                      if (errors.phone) setErrors((p) => ({ ...p, phone: undefined }));
-                    }}
-                    placeholder="9575861077, 7479449442"
-                    className={`${inputCls} ${errors.phone ? 'border-red-600 bg-red-50' : ''}`}
-                  />
-                  {errors.phone && (
-                    <p role="alert" className="mt-1 text-sm font-bold text-red-700">
-                      {errors.phone}
-                    </p>
-                  )}
-                </div>
                 <TranslitInput
                   id="m-host"
                   label="आयोजक / परिवार का नाम"

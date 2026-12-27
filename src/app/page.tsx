@@ -153,6 +153,16 @@ export default function ScheduleBoardPage() {
     return () => clearTimeout(timer);
   }, [loadPrograms]);
 
+  // Auto-refresh live when new entries sync in from the PA's phone
+  useEffect(() => {
+    const onSynced = () => {
+      loadMeta();
+      loadPrograms();
+    };
+    window.addEventListener('karyakram:synced', onSynced);
+    return () => window.removeEventListener('karyakram:synced', onSynced);
+  }, [loadMeta, loadPrograms]);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {

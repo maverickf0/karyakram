@@ -10,6 +10,7 @@ import './globals.css';
 import { AppProvider } from '@/components/AppProvider';
 import { Navbar } from '@/components/Navbar';
 import { UpdateBanner } from '@/components/UpdateBanner';
+import { MobileSyncNotifier } from '@/components/MobileSyncNotifier';
 
 export const metadata: Metadata = {
   title: 'कार्यक्रम सूची | KaryaKram Suchi',
@@ -33,6 +34,7 @@ export default function RootLayout({
           <Navbar />
           <UpdateBanner />
           <main className="flex-1 w-full">{children}</main>
+          <MobileSyncNotifier />
         </AppProvider>
       </body>
     </html>

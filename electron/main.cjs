@@ -105,12 +105,10 @@ function startEmbeddedNextServer() {
       PORT: String(PORT),
       KARYAKRAM_DATA_DIR: userDataDir,
     },
-    stdio: 'pipe',
+    stdio: 'ignore',
     windowsHide: true,
+    detached: false,
   });
-
-  serverProcess.stdout?.on('data', (d) => process.stdout.write(`[next] ${d}`));
-  serverProcess.stderr?.on('data', (d) => process.stderr.write(`[next] ${d}`));
   serverProcess.on('exit', (code) => {
     if (!isQuitting) {
       console.error('Next.js embedded server exited unexpectedly with code:', code);

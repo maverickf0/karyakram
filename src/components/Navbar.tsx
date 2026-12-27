@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -25,17 +25,27 @@ const LANG_OPTIONS: Array<{ value: UiLanguage; label: string }> = [
 export function Navbar() {
   const pathname = usePathname();
   const { lang, setLang } = useApp();
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ce = e as CustomEvent<number>;
+      if (typeof ce.detail === 'number') setPendingSyncCount(ce.detail);
+    };
+    window.addEventListener('karyakram:pending-count', handler);
+    return () => window.removeEventListener('karyakram:pending-count', handler);
+  }, []);
 
   // Hide desktop navbar on the standalone mobile note app
   if (pathname.startsWith('/mobile')) return null;
 
   const links = [
-    { href: '/', label: t(lang, 'navSchedule'), icon: CalendarDays },
-    { href: '/visited', label: t(lang, 'navVisited'), icon: CheckCircle2 },
-    { href: '/sync', label: lang === 'en' ? 'Mobile Sync' : 'मोबाइल', icon: Smartphone },
-    { href: '/print', label: t(lang, 'navPrint'), icon: Printer },
-    { href: '/backups', label: t(lang, 'navBackups'), icon: History },
-    { href: '/settings', label: t(lang, 'navSettings'), icon: Settings },
+    { href: '/', label: t(lang, 'navSchedule'), icon: CalendarDays, badge: 0 },
+    { href: '/visited', label: t(lang, 'navVisited'), icon: CheckCircle2, badge: 0 },
+    { href: '/sync', label: lang === 'en' ? 'Mobile Sync' : 'मोबाइल', icon: Smartphone, badge: pendingSyncCount },
+    { href: '/print', label: t(lang, 'navPrint'), icon: Printer, badge: 0 },
+    { href: '/backups', label: t(lang, 'navBackups'), icon: History, badge: 0 },
+    { href: '/settings', label: t(lang, 'navSettings'), icon: Settings, badge: 0 },
   ];
 
   return (
@@ -67,6 +77,11 @@ export function Navbar() {
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>
+                {item.badge > 0 && (
+                  <span className="ml-0.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">
+                    {item.badge}
+                  </span>
+                )}
               </Link>
             );
           })}
