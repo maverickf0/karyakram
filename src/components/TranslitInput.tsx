@@ -96,15 +96,17 @@ export function TranslitInput({
 
   const baseInputClass =
     inputClassName ||
-    'w-full rounded-lg border-2 border-slate-300 bg-white px-3.5 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:outline-none';
+    (multiline
+      ? 'w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 py-2 text-[15px] font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15'
+      : 'h-[46px] w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 text-[15px] font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15');
 
   return (
     <div className={`relative ${className}`}>
       {label && (
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <label htmlFor={id} className="text-[15px] font-bold text-slate-900 sm:text-base">
+        <div className="mb-1.5 flex h-8 items-center justify-between gap-2">
+          <label htmlFor={id} className="truncate text-sm font-semibold text-slate-700">
             {label}
-            {required && <span className="ml-1 text-red-600">*</span>}
+            {required && <span className="ml-0.5 text-red-600">*</span>}
           </label>
           <button
             type="button"
@@ -112,14 +114,14 @@ export function TranslitInput({
             aria-pressed={translitOn}
             onClick={() => setTranslitOn((v) => !v)}
             title="Hinglish → हिन्दी सुझाव"
-            className={`inline-flex min-h-[32px] items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-bold transition ${
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-bold transition ${
               translitOn
                 ? 'border-amber-400 bg-amber-100 text-amber-900'
                 : 'border-slate-300 bg-slate-100 text-slate-600'
             }`}
           >
             <Languages className="h-3.5 w-3.5" aria-hidden="true" />
-            {translitOn ? 'हिन्दी सुझाव' : 'EN'}
+            <span>{translitOn ? 'हिन्दी' : 'EN'}</span>
           </button>
         </div>
       )}

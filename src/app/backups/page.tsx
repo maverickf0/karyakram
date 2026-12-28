@@ -11,6 +11,7 @@ import {
   Printer,
   RotateCcw,
   Save,
+  Upload,
 } from 'lucide-react';
 import { formatDateRangeCompact, formatTimeDisplay, formatTimestampLocal } from '@/lib/i18n';
 import type { DbBackupFileDTO, ProgramDTO, SnapshotDTO } from '@/lib/types';
@@ -82,6 +83,26 @@ export default function BackupsPage() {
       showToast('डेटाबेस रिस्टोर हो गया! पेज रिफ्रेश करें।');
       loadBackups();
     }
+  };
+
+  const handleUploadDbFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!confirm(`"${file.name}" से पूरा डेटाबेस रिस्टोर करें? वर्तमान डेटा बैकअप में सुरक्षित रहेगा।`)) {
+      e.target.value = '';
+      return;
+    }
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch('/api/backups/db/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (res.ok) {
+      showToast('✓ USB बैकअप फ़ाइल सफलतापूर्वक रिस्टोर हो गई! पेज रीलोड करें।');
+      loadBackups();
+    } else {
+      showToast(data.error || 'रिस्टोर असफल रहा');
+    }
+    e.target.value = '';
   };
 
   const weeklySnap = snapshots[0];
@@ -281,12 +302,23 @@ export default function BackupsPage() {
               पूरा डेटाबेस बैकअप (1 File)
             </h2>
           </div>
-          <a
-            href="/api/backups/db/current"
-            className="inline-flex items-center gap-1.5 rounded-lg border-2 border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50"
-          >
-            <Download className="h-4 w-4" /> वर्तमान DB डाउनलोड (USB)
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-2 border-[#1E3A5F] bg-white px-3.5 py-2 text-sm font-bold text-[#1E3A5F] hover:bg-blue-50">
+              <Upload className="h-4 w-4" /> USB फ़ाइल से रिस्टोर (.sqlite)
+              <input
+                type="file"
+                accept=".sqlite,.db"
+                onChange={handleUploadDbFile}
+                className="hidden"
+              />
+            </label>
+            <a
+              href="/api/backups/db/current"
+              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50"
+            >
+              <Download className="h-4 w-4" /> वर्तमान DB डाउनलोड (USB)
+            </a>
+          </div>
         </div>
 
         <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center">

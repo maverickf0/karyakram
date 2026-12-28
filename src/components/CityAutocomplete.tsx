@@ -97,7 +97,7 @@ export function CityAutocomplete({
           if (e.key === 'Escape') setFocused(false);
         }}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 py-2 text-[15px] font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15"
+        className="h-[46px] w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 text-[15px] font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15"
       />
 
       {focused && suggestions.length > 0 && (

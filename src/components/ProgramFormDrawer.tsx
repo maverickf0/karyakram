@@ -21,6 +21,7 @@ import type {
   UiLanguage,
 } from '@/lib/types';
 import { TranslitInput } from './TranslitInput';
+import { TitleAutocomplete } from './TitleAutocomplete';
 import { CityAutocomplete, type CityChoice } from './CityAutocomplete';
 
 interface ProgramFormDrawerProps {
@@ -108,6 +109,11 @@ export function ProgramFormDrawer({
   const [translating, setTranslating] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [duplicates, setDuplicates] = useState<ProgramDTO[]>([]);
+  const [localTypes, setLocalTypes] = useState<ProgramTypeDTO[]>(programTypes);
+
+  useEffect(() => {
+    setLocalTypes(programTypes);
+  }, [programTypes]);
 
   const cityGroups = locations.filter((l) => !l.parentId);
 
@@ -449,8 +455,30 @@ export function ProgramFormDrawer({
   }
 
   const inputCls =
-    'w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 py-2 text-[15px] font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15';
-  const labelCls = 'mb-1 block text-sm font-semibold text-slate-700';
+    'h-[46px] w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 text-[15px] font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15';
+  const labelRowCls = 'mb-1.5 flex h-8 items-center justify-between gap-2';
+  const labelCls = 'truncate text-sm font-semibold text-slate-700';
+
+  const handleAddNewProgramOption = async (nameHi: string): Promise<ProgramTypeDTO | null> => {
+    try {
+      const res = await fetch('/api/program-types', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nameHi }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const created = data.item as ProgramTypeDTO;
+      if (created) {
+        setLocalTypes((prev) =>
+          prev.some((x) => x.id === created.id) ? prev : [...prev, created]
+        );
+      }
+      return created;
+    } catch {
+      return null;
+    }
+  };
 
   return (
     <section
@@ -508,78 +536,85 @@ export function ProgramFormDrawer({
           </div>
         )}
 
-        {/* Row 1: What (Program) | Separator | Who (Prefix + Name + Phone) */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-12 lg:items-start">
-          <TranslitInput
+        {/* Row 1: Razor-aligned 12-col grid (all label rows h-8, all inputs h-[46px]) */}
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-12">
+          <TitleAutocomplete
             className="lg:col-span-4"
             label="कार्यक्रम का नाम"
             required
             value={titleHi}
             onChange={setTitleHi}
-            placeholder="उदा. भागवत कथा / भंडारा"
+            programTypes={localTypes}
+            onSelectType={(pt) => setProgramTypeId(pt.id)}
+            onAddNewOption={handleAddNewProgramOption}
+            placeholder="उदा. shaadi, katha, bhandara"
           />
 
-          <div className="grid grid-cols-1 gap-3 border-t border-slate-200 pt-3 sm:grid-cols-12 lg:col-span-8 lg:border-l-2 lg:border-t-0 lg:border-slate-200 lg:pl-4 lg:pt-0">
-            <div className="sm:col-span-3">
+          <div className="lg:col-span-2">
+            <div className={labelRowCls}>
               <label className={labelCls}>उपसर्ग</label>
-              <select
-                value={customPrefixMode ? CUSTOM_VALUE : hostPrefix}
-                onChange={(e) => {
-                  if (e.target.value === CUSTOM_VALUE) {
-                    setCustomPrefixMode(true);
-                    if (HOST_PREFIX_PRESETS.includes(hostPrefix)) setHostPrefix('');
-                  } else {
-                    setCustomPrefixMode(false);
-                    setHostPrefix(e.target.value);
-                  }
-                }}
-                className={inputCls}
-              >
-                {HOST_PREFIX_PRESETS.map((p) => (
-                  <option key={p} value={p}>{p || '—'}</option>
-                ))}
-                <option value={CUSTOM_VALUE}>अन्य...</option>
-              </select>
-              {customPrefixMode && (
-                <input
-                  type="text"
-                  autoComplete="off"
-                  value={hostPrefix}
-                  onChange={(e) => setHostPrefix(e.target.value)}
-                  placeholder="Mr. / पं."
-                  className={`${inputCls} mt-1.5`}
-                />
-              )}
             </div>
-
-            <TranslitInput
-              className="sm:col-span-5"
-              label="आयोजक / परिवार का नाम"
-              value={hostNameHi}
-              onChange={setHostNameHi}
-              placeholder="उदा. महेश साहू जी"
-            />
-
-            <div className="sm:col-span-4">
-              <label className={labelCls}>फ़ोन नं.</label>
+            <select
+              value={customPrefixMode ? CUSTOM_VALUE : hostPrefix}
+              onChange={(e) => {
+                if (e.target.value === CUSTOM_VALUE) {
+                  setCustomPrefixMode(true);
+                  if (HOST_PREFIX_PRESETS.includes(hostPrefix)) setHostPrefix('');
+                } else {
+                  setCustomPrefixMode(false);
+                  setHostPrefix(e.target.value);
+                }
+              }}
+              className={inputCls}
+            >
+              {HOST_PREFIX_PRESETS.map((p) => (
+                <option key={p} value={p}>{p || '—'}</option>
+              ))}
+              <option value={CUSTOM_VALUE}>अन्य...</option>
+            </select>
+            {customPrefixMode && (
               <input
                 type="text"
                 autoComplete="off"
-                value={phoneInput}
-                onChange={(e) => setPhoneInput(e.target.value)}
-                placeholder="10 अंकों का नं."
-                className={inputCls}
+                value={hostPrefix}
+                onChange={(e) => setHostPrefix(e.target.value)}
+                placeholder="Mr. / पं."
+                className={`${inputCls} mt-1.5`}
               />
+            )}
+          </div>
+
+          <TranslitInput
+            className="lg:col-span-3"
+            label="आयोजक / परिवार का नाम"
+            value={hostNameHi}
+            onChange={setHostNameHi}
+            placeholder="उदा. महेश साहू जी"
+          />
+
+          <div className="lg:col-span-3">
+            <div className={labelRowCls}>
+              <label className={labelCls}>फ़ोन नं.</label>
             </div>
+            <input
+              type="text"
+              autoComplete="off"
+              value={phoneInput}
+              onChange={(e) => setPhoneInput(e.target.value)}
+              placeholder="10 अंकों का नं."
+              className={inputCls}
+            />
           </div>
         </div>
 
-        {/* Row 2: Where & When */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-12">
+        {/* Row 2: Where & When (exact same h-8 label rows + h-[46px] inputs) */}
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-12">
           <div className="lg:col-span-3">
-            <label className={labelCls}>
-              शहर / कस्बा <span className="text-red-600">*</span>
-            </label>
+            <div className={labelRowCls}>
+              <label className={labelCls}>
+                शहर / कस्बा <span className="text-red-600">*</span>
+              </label>
+            </div>
             <CityAutocomplete
               value={cityQuery}
               locations={locations}
@@ -611,9 +646,9 @@ export function ProgramFormDrawer({
           />
 
           <div className="lg:col-span-3">
-            <div className="mb-1 flex items-center justify-between">
-              <label className="text-sm font-semibold text-slate-700">दिनांक</label>
-              <label className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-500">
+            <div className={labelRowCls}>
+              <label className={labelCls}>दिनांक</label>
+              <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600">
                 <input
                   type="checkbox"
                   checked={multiDay}
@@ -649,9 +684,9 @@ export function ProgramFormDrawer({
           </div>
 
           <div className="lg:col-span-3">
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-              <label className="text-sm font-semibold text-slate-700">समय</label>
-              <div className="flex gap-1.5">
+            <div className={labelRowCls}>
+              <label className={labelCls}>समय</label>
+              <div className="flex shrink-0 gap-1">
                 {(
                   [
                     ['exact', 'से–तक'],
@@ -663,7 +698,7 @@ export function ProgramFormDrawer({
                     key={mode}
                     type="button"
                     onClick={() => setTimeMode(mode)}
-                    className={`rounded-md border px-3 py-1 text-sm font-bold transition ${
+                    className={`h-7 rounded-md border px-2 text-xs font-bold transition ${
                       timeMode === mode
                         ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
                         : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -692,7 +727,7 @@ export function ProgramFormDrawer({
                 )}
               </div>
             ) : (
-              <div className="flex h-[40px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-400">
+              <div className="flex h-[46px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-400">
                 तय नहीं
               </div>
             )}
@@ -703,7 +738,9 @@ export function ProgramFormDrawer({
         {showMore && (
           <div className="grid grid-cols-1 gap-3 border-t border-slate-200 pt-3.5 md:grid-cols-2 lg:grid-cols-12">
             <div className="lg:col-span-3">
-              <label className={labelCls}>प्रकार (Type)</label>
+              <div className={labelRowCls}>
+                <label className={labelCls}>प्रकार (Type)</label>
+              </div>
               <select
                 value={customTypeMode ? CUSTOM_VALUE : programTypeId}
                 onChange={(e) => {
@@ -719,7 +756,7 @@ export function ProgramFormDrawer({
                 className={inputCls}
               >
                 <option value="">— सामान्य —</option>
-                {programTypes.map((pt) => (
+                {localTypes.map((pt) => (
                   <option key={pt.id} value={pt.id}>{pt.nameHi}</option>
                 ))}
                 <option value={CUSTOM_VALUE}>अन्य (नया लिखें)...</option>
@@ -736,7 +773,9 @@ export function ProgramFormDrawer({
             </div>
 
             <div className="lg:col-span-3">
-              <label className={labelCls}>पद / भूमिका</label>
+              <div className={labelRowCls}>
+                <label className={labelCls}>पद / भूमिका</label>
+              </div>
               <select
                 value={customRoleMode ? CUSTOM_VALUE : hostRole}
                 onChange={(e) => {
@@ -775,7 +814,9 @@ export function ProgramFormDrawer({
             />
 
             <div className="lg:col-span-2">
-              <label className={labelCls}>वार्ड नं.</label>
+              <div className={labelRowCls}>
+                <label className={labelCls}>वार्ड नं.</label>
+              </div>
               <input
                 type="text"
                 value={wardNo}
@@ -786,7 +827,9 @@ export function ProgramFormDrawer({
             </div>
 
             <div className="lg:col-span-2">
-              <label className={labelCls}>स्थिति</label>
+              <div className={labelRowCls}>
+                <label className={labelCls}>स्थिति</label>
+              </div>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as ProgramStatus)}
@@ -809,7 +852,9 @@ export function ProgramFormDrawer({
             />
 
             <div className="lg:col-span-3">
-              <label className={labelCls}>शहर समूह (Print)</label>
+              <div className={labelRowCls}>
+                <label className={labelCls}>शहर समूह (Print)</label>
+              </div>
               <select
                 value={cityGroupId}
                 onChange={(e) => setCityGroupId(e.target.value ? Number(e.target.value) : '')}
@@ -822,7 +867,9 @@ export function ProgramFormDrawer({
             </div>
 
             <div className="lg:col-span-3">
-              <label className={labelCls}>Title (English)</label>
+              <div className={labelRowCls}>
+                <label className={labelCls}>Title (English)</label>
+              </div>
               <input
                 type="text"
                 value={titleEn}

@@ -5,12 +5,14 @@ import {
   CheckCircle2,
   Download,
   Plug,
+  Plus,
   RefreshCw,
   Save,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
-import type { LocationDTO } from '@/lib/types';
+import type { LocationDTO, ProgramTypeDTO } from '@/lib/types';
 import type { DesktopUpdateStatus } from '@/types/electron';
 
 interface ConnectorEntry {
@@ -31,6 +33,10 @@ interface ConnectorSummary {
 export default function SettingsPage() {
   const { settings, updateSettings } = useApp();
   const [locations, setLocations] = useState<LocationDTO[]>([]);
+  const [programTypes, setProgramTypes] = useState<ProgramTypeDTO[]>([]);
+  const [newOptHi, setNewOptHi] = useState('');
+  const [newOptEn, setNewOptEn] = useState('');
+  const [newOptHinglish, setNewOptHinglish] = useState('');
   const [connectors, setConnectors] = useState<ConnectorSummary | null>(null);
   const [toast, setToast] = useState('');
   const [importing, setImporting] = useState(false);
@@ -66,9 +72,11 @@ export default function SettingsPage() {
     Promise.all([
       fetch('/api/locations').then((r) => r.json()),
       fetch('/api/settings').then((r) => r.json()),
-    ]).then(([locData, setData]) => {
+      fetch('/api/program-types').then((r) => r.json()),
+    ]).then(([locData, setData, typeData]) => {
       setLocations(locData.items || []);
       setConnectors(setData.connectors || null);
+      setProgramTypes(typeData.items || []);
     });
 
     const bridge = typeof window !== 'undefined' ? window.karyakramDesktop : undefined;
@@ -297,6 +305,126 @@ export default function SettingsPage() {
             {updateStatus.state === 'error' && `अपडेट त्रुटि: ${updateStatus.message}`}
           </p>
         )}
+      </section>
+
+      {/* Reusable Program Title Suggestions Manager */}
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">
+            कार्यक्रम सुझाव सूची (Editable Title Options)
+          </h2>
+          <p className="text-xs text-slate-600">
+            यहाँ जोड़े गए विकल्प &quot;कार्यक्रम का नाम&quot; लिखते ही स्वतः खुलेंगे (जैसे <strong>shaadi</strong> लिखने पर <strong>लड़के की शादी / लड़की की शादी</strong>)।
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+          <input
+            value={newOptHi}
+            onChange={(e) => setNewOptHi(e.target.value)}
+            placeholder="हिन्दी नाम (उदा. गृह प्रवेश)"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
+            value={newOptEn}
+            onChange={(e) => setNewOptEn(e.target.value)}
+            placeholder="English (Griha Pravesh)"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
+            value={newOptHinglish}
+            onChange={(e) => setNewOptHinglish(e.target.value)}
+            placeholder="खोज शब्द (griha pravesh pooja)"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              if (!newOptHi.trim()) return;
+              const res = await fetch('/api/program-types', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  nameHi: newOptHi.trim(),
+                  nameEn: newOptEn.trim(),
+                  nameHinglish: newOptHinglish.trim(),
+                }),
+              });
+              if (res.ok) {
+                const d = await res.json();
+                setProgramTypes((prev) =>
+                  prev.some((x) => x.id === d.item.id) ? prev : [...prev, d.item]
+                );
+                setNewOptHi('');
+                setNewOptEn('');
+                setNewOptHinglish('');
+                showToast('✓ नया सुझाव जुड़ गया');
+              }
+            }}
+            className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#1E3A5F] px-3 py-2 text-sm font-bold text-white hover:bg-[#152B47]"
+          >
+            <Plus className="h-4 w-4" /> जोड़ें
+          </button>
+        </div>
+
+        <div className="divide-y divide-slate-200 rounded-xl border border-slate-200">
+          {programTypes.map((pt) => (
+            <div key={pt.id} className="flex flex-wrap items-center gap-2 p-2.5 text-sm">
+              <input
+                type="text"
+                defaultValue={pt.nameHi}
+                onBlur={async (e) => {
+                  const val = e.target.value.trim();
+                  if (!val || val === pt.nameHi) return;
+                  const res = await fetch(`/api/program-types/${pt.id}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nameHi: val }),
+                  });
+                  if (res.ok) {
+                    setProgramTypes((prev) =>
+                      prev.map((x) => (x.id === pt.id ? { ...x, nameHi: val } : x))
+                    );
+                    showToast('सुझाव अपडेट हो गया');
+                  }
+                }}
+                className="min-w-[180px] flex-1 rounded border border-transparent px-2 py-1 font-bold text-slate-900 hover:border-slate-300 focus:border-[#1E3A5F] focus:outline-none"
+              />
+              <input
+                type="text"
+                defaultValue={pt.nameHinglish}
+                onBlur={async (e) => {
+                  const val = e.target.value.trim();
+                  if (val === pt.nameHinglish) return;
+                  const res = await fetch(`/api/program-types/${pt.id}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nameHinglish: val }),
+                  });
+                  if (res.ok) {
+                    setProgramTypes((prev) =>
+                      prev.map((x) => (x.id === pt.id ? { ...x, nameHinglish: val } : x))
+                    );
+                    showToast('खोज शब्द अपडेट हो गया');
+                  }
+                }}
+                placeholder="खोज शब्द"
+                className="min-w-[160px] flex-1 rounded border border-transparent px-2 py-1 text-xs text-slate-600 hover:border-slate-300 focus:border-[#1E3A5F] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  await fetch(`/api/program-types/${pt.id}`, { method: 'DELETE' });
+                  setProgramTypes((prev) => prev.filter((x) => x.id !== pt.id));
+                  showToast('हटा दिया गया');
+                }}
+                className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* Excel Bulk Import */}

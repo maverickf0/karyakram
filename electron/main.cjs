@@ -2,11 +2,13 @@ const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 
-const PORT = Number(process.env.KARYAKRAM_PORT || 3000);
-const LOCAL_URL = `http://127.0.0.1:${PORT}`;
+const PREFERRED_PORT = Number(process.env.KARYAKRAM_PORT || 3000);
+let activePort = PREFERRED_PORT;
+let localUrl = `http://127.0.0.1:${activePort}`;
 const isDev = !app.isPackaged;
 
 /** @type {BrowserWindow | null} */
@@ -33,6 +35,54 @@ function getUserDataDir() {
   const dir = path.join(app.getPath('userData'), 'data');
   fs.mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+function getLogFilePath() {
+  const dir = path.join(app.getPath('userData'), 'logs');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, 'server.log');
+}
+
+function appendLog(line) {
+  try {
+    const file = getLogFilePath();
+    fs.appendFileSync(file, `[${new Date().toISOString()}] ${line}\n`, 'utf8');
+  } catch {
+    // ignore log write failure
+  }
+}
+
+function isOurServerRunning(port) {
+  return new Promise((resolve) => {
+    const req = http.get(
+      { host: '127.0.0.1', port, path: '/api/mobile/ping', timeout: 800 },
+      (res) => {
+        let body = '';
+        res.on('data', (chunk) => { body += chunk; });
+        res.on('end', () => {
+          try {
+            const json = JSON.parse(body);
+            resolve(res.statusCode === 200 && json?.ok === true && json?.app === 'कार्यक्रम सूची');
+          } catch {
+            resolve(false);
+          }
+        });
+      }
+    );
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function pickFreePort(startPort) {
+  for (let p = startPort; p <= startPort + 15; p += 1) {
+    const open = await isPortOpen(p);
+    if (!open) return p;
+  }
+  return startPort;
 }
 
 function seedFirstRunDatabaseIfMissing(userDataDir) {
@@ -79,22 +129,29 @@ function getStandaloneServerPath() {
   return path.join(process.resourcesPath, 'next-app', 'server.js');
 }
 
-function startEmbeddedNextServer() {
+function startEmbeddedNextServer(port) {
   const userDataDir = getUserDataDir();
   seedFirstRunDatabaseIfMissing(userDataDir);
 
   if (isDev) {
-    // In local Electron dev mode, reuse running `npm run dev`/`start` or spawn Next
     return Promise.resolve();
   }
 
   const serverEntry = getStandaloneServerPath();
   if (!fs.existsSync(serverEntry)) {
-    console.error('Standalone server.js missing at:', serverEntry);
+    appendLog(`ERROR: Standalone server.js missing at: ${serverEntry}`);
     return Promise.resolve();
   }
 
   const serverCwd = path.dirname(serverEntry);
+  let logFd = 'ignore';
+  try {
+    logFd = fs.openSync(getLogFilePath(), 'a');
+  } catch {
+    logFd = 'ignore';
+  }
+
+  appendLog(`Starting embedded server on port ${port} (dataDir=${userDataDir})`);
   serverProcess = spawn(process.execPath, [serverEntry], {
     cwd: serverCwd,
     env: {
@@ -102,16 +159,17 @@ function startEmbeddedNextServer() {
       ELECTRON_RUN_AS_NODE: '1',
       NODE_ENV: 'production',
       HOSTNAME: '0.0.0.0', // Allow office Wi-Fi phones to connect for /mobile & /sync!
-      PORT: String(PORT),
+      PORT: String(port),
       KARYAKRAM_DATA_DIR: userDataDir,
     },
-    stdio: 'ignore',
+    stdio: ['ignore', logFd, logFd],
     windowsHide: true,
     detached: false,
   });
+
   serverProcess.on('exit', (code) => {
     if (!isQuitting) {
-      console.error('Next.js embedded server exited unexpectedly with code:', code);
+      appendLog(`ERROR: Next.js embedded server exited unexpectedly with code: ${code}`);
     }
     serverProcess = null;
   });
@@ -266,13 +324,13 @@ async function createMainWindow() {
 
   // Open tel:, mailto:, and external http(s) links (like Google Maps) in the user's browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(LOCAL_URL)) return { action: 'allow' };
+    if (url.startsWith(localUrl)) return { action: 'allow' };
     shell.openExternal(url);
     return { action: 'deny' };
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(LOCAL_URL) && !url.startsWith('data:')) {
+    if (!url.startsWith(localUrl) && !url.startsWith('data:')) {
       event.preventDefault();
       shell.openExternal(url);
     }
@@ -280,20 +338,28 @@ async function createMainWindow() {
 
   await mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(getLoadingHtml())}`);
 
-  const alreadyUp = await isPortOpen(PORT);
-  if (!alreadyUp) {
-    await startEmbeddedNextServer();
+  const oursAlreadyUp = await isOurServerRunning(PREFERRED_PORT);
+  if (oursAlreadyUp) {
+    activePort = PREFERRED_PORT;
+    localUrl = `http://127.0.0.1:${activePort}`;
+  } else {
+    activePort = isDev ? PREFERRED_PORT : await pickFreePort(PREFERRED_PORT);
+    localUrl = `http://127.0.0.1:${activePort}`;
+    await startEmbeddedNextServer(activePort);
   }
 
-  const ready = await waitForServer(PORT, 30000);
+  const ready = await waitForServer(activePort, 30000);
   if (ready) {
-    await mainWindow.loadURL(LOCAL_URL);
+    await mainWindow.loadURL(localUrl);
   } else {
+    appendLog(`ERROR: Server did not become ready on port ${activePort}`);
     await mainWindow.loadURL(
       `data:text/html;charset=utf-8,${encodeURIComponent(
         '<h2 style="font-family:sans-serif;padding:40px;color:#b91c1c;">Local server could not start on port ' +
-          PORT +
-          '. Please restart the app.</h2>'
+          activePort +
+          '. Check log: ' +
+          getLogFilePath() +
+          '</h2>'
       )}`
     );
   }

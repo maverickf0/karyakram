@@ -139,6 +139,80 @@ declare global {
   var __karyakramDb: ReturnType<typeof drizzle<typeof schema>> | undefined;
 }
 
+const STARTER_PROGRAM_TYPES = [
+  { nameHi: 'लड़के की शादी (वर की शादी)', nameEn: 'Groom Wedding', nameHinglish: 'ladke ki shaadi shadi var marriage', colorHex: '#DB2777', sortOrder: 1 },
+  { nameHi: 'लड़की की शादी (वधू की शादी)', nameEn: 'Bride Wedding', nameHinglish: 'ladki ki shaadi shadi vadhu marriage', colorHex: '#EC4899', sortOrder: 2 },
+  { nameHi: 'श्रीमद् भागवत कथा', nameEn: 'Shrimad Bhagwat Katha', nameHinglish: 'bhagwat katha shrimad', colorHex: '#D97706', sortOrder: 3 },
+  { nameHi: 'शिव महापुराण कथा', nameEn: 'Shiv Mahapuran Katha', nameHinglish: 'shiv mahapuran katha', colorHex: '#EA580C', sortOrder: 4 },
+  { nameHi: 'रसोई / शोक सभा', nameEn: 'Rasoi / Condolence', nameHinglish: 'rasoi shok sabha terahvin', colorHex: '#64748B', sortOrder: 5 },
+  { nameHi: 'भण्डारा', nameEn: 'Bhandara', nameHinglish: 'bhandara prasad langar', colorHex: '#16A34A', sortOrder: 6 },
+  { nameHi: 'महोत्सव / खेल', nameEn: 'Festival / Sports', nameHinglish: 'mahotsav khel cricket tournament', colorHex: '#2563EB', sortOrder: 7 },
+  { nameHi: 'बैठक / मीटिंग', nameEn: 'Meeting', nameHinglish: 'baithak meeting sabha', colorHex: '#0F766E', sortOrder: 8 },
+  { nameHi: 'गृह प्रवेश / भूमि पूजन', nameEn: 'Griha Pravesh / Bhoomi Pujan', nameHinglish: 'griha pravesh bhoomi pujan pooja', colorHex: '#9333EA', sortOrder: 9 },
+  { nameHi: 'अन्य कार्यक्रम', nameEn: 'Other Program', nameHinglish: 'anya other', colorHex: '#475569', sortOrder: 10 },
+];
+
+const STARTER_MP_LOCATIONS = [
+  { nameHi: 'नर्मदापुरम', nameEn: 'Narmadapuram', type: 'city', aliases: ['Narmadapuram', 'Hoshangabad', 'होशंगाबाद'], sortOrder: 10 },
+  { nameHi: 'इटारसी', nameEn: 'Itarsi', type: 'city', aliases: ['Itarsi', 'Etarsi'], sortOrder: 20 },
+  { nameHi: 'माखननगर', nameEn: 'Makhan Nagar', type: 'town', aliases: ['Makhan Nagar', 'Makhannagar', 'Babai', 'Barbi', 'बाबई'], sortOrder: 30 },
+  { nameHi: 'सोहागपुर', nameEn: 'Sohagpur', type: 'town', aliases: ['Sohagpur', 'Suhagpur'], sortOrder: 40 },
+  { nameHi: 'पिपरिया', nameEn: 'Pipariya', type: 'town', aliases: ['Pipariya', 'Piparia'], sortOrder: 50 },
+  { nameHi: 'बनखेड़ी', nameEn: 'Bankhedi', type: 'town', aliases: ['Bankhedi'], sortOrder: 60 },
+  { nameHi: 'पचमढ़ी', nameEn: 'Pachmarhi', type: 'town', aliases: ['Pachmarhi', 'Pachmari'], sortOrder: 70 },
+  { nameHi: 'सिवनी मालवा', nameEn: 'Seoni Malwa', type: 'town', aliases: ['Seoni Malwa', 'Banapura', 'बानापुरा'], sortOrder: 80 },
+  { nameHi: 'भोपाल', nameEn: 'Bhopal', type: 'city', aliases: ['Bhopal'], sortOrder: 90 },
+];
+
+function ensureStarterData(sqlite: Database.Database) {
+  const locCount = (sqlite.prepare('SELECT COUNT(*) as c FROM locations').get() as { c: number }).c;
+  if (locCount === 0) {
+    const insertLoc = sqlite.prepare(
+      'INSERT INTO locations (parent_id, name_hi, name_en, type, aliases, latitude, longitude, sort_order, is_active) VALUES (NULL, ?, ?, ?, ?, NULL, NULL, ?, 1)'
+    );
+    const txLoc = sqlite.transaction(() => {
+      for (const l of STARTER_MP_LOCATIONS) {
+        insertLoc.run(l.nameHi, l.nameEn, l.type, JSON.stringify(l.aliases), l.sortOrder);
+      }
+    });
+    txLoc();
+  }
+
+  const typeCount = (sqlite.prepare('SELECT COUNT(*) as c FROM program_types').get() as { c: number }).c;
+  if (typeCount === 0) {
+    const insertType = sqlite.prepare(
+      'INSERT INTO program_types (name_hi, name_en, name_hinglish, color_hex, sort_order) VALUES (?, ?, ?, ?, ?)'
+    );
+    const txType = sqlite.transaction(() => {
+      for (const pt of STARTER_PROGRAM_TYPES) {
+        insertType.run(pt.nameHi, pt.nameEn, pt.nameHinglish, pt.colorHex, pt.sortOrder);
+      }
+    });
+    txType();
+  } else {
+    // Ensure shaadi templates exist nicely even on existing DBs
+    const hasLadki = (
+      sqlite
+        .prepare("SELECT COUNT(*) as c FROM program_types WHERE name_hi LIKE '%लड़की%'")
+        .get() as { c: number }
+    ).c;
+    const hasLadke = (
+      sqlite
+        .prepare("SELECT COUNT(*) as c FROM program_types WHERE name_hi LIKE '%लड़के%'")
+        .get() as { c: number }
+    ).c;
+    const ins = sqlite.prepare(
+      'INSERT INTO program_types (name_hi, name_en, name_hinglish, color_hex, sort_order) VALUES (?, ?, ?, ?, ?)'
+    );
+    if (hasLadke === 0) {
+      ins.run('लड़के की शादी (वर की शादी)', 'Groom Wedding', 'ladke ki shaadi shadi var marriage', '#DB2777', 1);
+    }
+    if (hasLadki === 0) {
+      ins.run('लड़की की शादी (वधू की शादी)', 'Bride Wedding', 'ladki ki shaadi shadi vadhu marriage', '#EC4899', 2);
+    }
+  }
+}
+
 export function getSqlite(): Database.Database {
   if (!global.__karyakramSqlite) {
     ensureDirectories();
@@ -146,6 +220,7 @@ export function getSqlite(): Database.Database {
     sqlite.pragma('journal_mode = WAL');
     sqlite.pragma('foreign_keys = ON');
     sqlite.exec(CREATE_TABLES_SQL);
+    ensureStarterData(sqlite);
     global.__karyakramSqlite = sqlite;
   }
   return global.__karyakramSqlite;

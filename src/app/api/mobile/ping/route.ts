@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllLocations } from '@/lib/programs-service';
+import { getAllLocations, getAllProgramTypes } from '@/lib/programs-service';
 import { ensureSyncPin } from '@/lib/sync-service';
 
 export async function GET(req: NextRequest) {
@@ -19,5 +19,6 @@ export async function GET(req: NextRequest) {
     app: 'कार्यक्रम सूची',
     pinValid,
     locations,
+    programTypes: getAllProgramTypes(),
   });
 }

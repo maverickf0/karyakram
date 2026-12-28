@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { LogoMark } from '@/components/Logo';
 import { TranslitInput } from '@/components/TranslitInput';
+import { TitleAutocomplete } from '@/components/TitleAutocomplete';
 import {
   addDaysIso,
   formatDateRangeCompact,
@@ -29,7 +30,7 @@ import {
 } from '@/lib/i18n';
 import { normalizeIndianPhone } from '@/lib/validation';
 import { OFFLINE_CITIES } from '@/lib/india-cities';
-import type { LocationDTO, TimeMode } from '@/lib/types';
+import type { LocationDTO, ProgramTypeDTO, TimeMode } from '@/lib/types';
 
 interface LocalMobileNote {
   clientNoteId: string;
@@ -58,14 +59,15 @@ interface PhoneConfig {
 const STORAGE_NOTES_KEY = 'ks_mobile_notes_v1';
 const STORAGE_CFG_KEY = 'ks_mobile_cfg_v1';
 const STORAGE_LOCS_KEY = 'ks_mobile_locs_v1';
+const STORAGE_TYPES_KEY = 'ks_mobile_types_v1';
 
 const TITLE_PRESETS = [
+  'लड़के की शादी (वर की शादी)',
+  'लड़की की शादी (वधू की शादी)',
   'श्रीमद् भागवत कथा',
   'शिव महापुराण कथा',
   'रसोई',
-  'वर की शादी',
   'भण्डारा',
-  'बैठक / मीटिंग',
 ];
 
 const DEFAULT_CITIES = [
@@ -103,6 +105,7 @@ function MobileAppInner() {
 
   const [notes, setNotes] = useState<LocalMobileNote[]>([]);
   const [cachedLocs, setCachedLocs] = useState<LocationDTO[]>([]);
+  const [cachedTypes, setCachedTypes] = useState<ProgramTypeDTO[]>([]);
   const [cfg, setCfg] = useState<PhoneConfig>({
     serverUrl: '',
     pin: '',
@@ -153,6 +156,13 @@ function MobileAppInner() {
     try {
       const savedLocs = JSON.parse(localStorage.getItem(STORAGE_LOCS_KEY) || '[]');
       if (Array.isArray(savedLocs)) setCachedLocs(savedLocs);
+    } catch {
+      // ignore
+    }
+
+    try {
+      const savedTypes = JSON.parse(localStorage.getItem(STORAGE_TYPES_KEY) || '[]');
+      if (Array.isArray(savedTypes)) setCachedTypes(savedTypes);
     } catch {
       // ignore
     }
@@ -388,6 +398,10 @@ function MobileAppInner() {
         );
         setCachedLocs(mapped);
         localStorage.setItem(STORAGE_LOCS_KEY, JSON.stringify(mapped));
+      }
+      if (Array.isArray(data.programTypes)) {
+        setCachedTypes(data.programTypes);
+        localStorage.setItem(STORAGE_TYPES_KEY, JSON.stringify(data.programTypes));
       }
       if (data.pinValid === false) {
         showToast('PC मिला, पर 6-अंकीय PIN गलत है!');
@@ -634,14 +648,41 @@ function MobileAppInner() {
             )}
           </div>
 
-          {/* 1. Program Name + 1-Tap Preset Chips */}
+          {/* 1. Program Name + Editable Autocomplete Dropdown + 1-Tap Preset Chips */}
           <div>
-            <TranslitInput
+            <TitleAutocomplete
               id="m-title"
               inputRef={titleInputRef}
               label="1. कार्यक्रम का नाम"
               required
               offlineDirect
+              programTypes={cachedTypes}
+              onAddNewOption={async (nameHi) => {
+                const newOpt: ProgramTypeDTO = {
+                  id: -Date.now(),
+                  nameHi,
+                  nameEn: nameHi,
+                  nameHinglish: nameHi,
+                  colorHex: '#1E3A5F',
+                  sortOrder: 99,
+                };
+                const next = [...cachedTypes, newOpt];
+                setCachedTypes(next);
+                try {
+                  localStorage.setItem(STORAGE_TYPES_KEY, JSON.stringify(next));
+                } catch {
+                  // ignore
+                }
+                const base = cfg.serverUrl.replace(/\/+$/, '');
+                if (base && online) {
+                  fetch(`${base}/api/program-types`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nameHi }),
+                  }).catch(() => {});
+                }
+                return newOpt;
+              }}
               ariaInvalid={Boolean(errors.title)}
               ariaDescribedBy={errors.title ? 'err-title' : undefined}
               value={titleHi}
@@ -649,7 +690,7 @@ function MobileAppInner() {
                 setTitleHi(val);
                 if (errors.title) setErrors((p) => ({ ...p, title: undefined }));
               }}
-              placeholder="उदा. bhandara, katha, shadi"
+              placeholder="उदा. shaadi, katha, bhandara"
               inputClassName={`${inputCls} ${errors.title ? 'border-red-600 bg-red-50' : ''}`}
             />
             {errors.title && (
