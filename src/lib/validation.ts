@@ -100,12 +100,19 @@ export const programInputSchema = z
       });
     }
     if (data.phoneNumbers.length > 0) {
-      const { invalid } = validatePhoneList(data.phoneNumbers);
+      const { valid, invalid } = validatePhoneList(data.phoneNumbers);
       if (invalid.length > 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['phoneNumbers'],
           message: `Invalid 10-digit phone number(s): ${invalid.join(', ')}`,
+        });
+      }
+      if (valid.length > 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['phoneNumbers'],
+          message: 'Maximum 2 phone numbers allowed / अधिकतम 2 फ़ोन नंबर ही जोड़ सकते हैं',
         });
       }
     }

@@ -30,6 +30,7 @@ export function MobileSyncNotifier() {
 
     let active = true;
     const poll = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const res = await fetch('/api/mobile/status', { cache: 'no-store' });
         if (!res.ok || !active) return;
@@ -71,7 +72,7 @@ export function MobileSyncNotifier() {
     };
 
     poll();
-    const interval = setInterval(poll, 3500);
+    const interval = setInterval(poll, 10000);
     return () => {
       active = false;
       clearInterval(interval);

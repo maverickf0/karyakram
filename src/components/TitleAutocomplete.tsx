@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Languages, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { Languages, Plus, Trash2 } from 'lucide-react';
 import { OfflinePhoneticConnector } from '@/lib/connectors/transliteration';
 import type { ProgramTypeDTO } from '@/lib/types';
 
@@ -13,6 +14,7 @@ interface TitleAutocompleteProps {
   programTypes: ProgramTypeDTO[];
   onSelectType?: (pt: ProgramTypeDTO) => void;
   onAddNewOption?: (nameHi: string) => Promise<ProgramTypeDTO | null>;
+  onDeleteOption?: (pt: ProgramTypeDTO) => Promise<void>;
   label?: string;
   required?: boolean;
   placeholder?: string;
@@ -42,6 +44,7 @@ export function TitleAutocomplete({
   programTypes,
   onSelectType,
   onAddNewOption,
+  onDeleteOption,
   label,
   required,
   placeholder = 'उदा. shaadi, katha, bhandara',
@@ -57,7 +60,9 @@ export function TitleAutocomplete({
   const [wordSuggestions, setWordSuggestions] = useState<string[]>([]);
   const [lastWord, setLastWord] = useState('');
   const [adding, setAdding] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const offlineEngine = useMemo(() => new OfflinePhoneticConnector(), []);
 
   const catalog = programTypes.length > 0 ? programTypes : DEFAULT_FALLBACK_TEMPLATES;
@@ -77,6 +82,19 @@ export function TitleAutocomplete({
     if (!q) return true;
     return catalog.some((pt) => pt.nameHi.trim().toLowerCase() === q);
   }, [catalog, value]);
+
+  const showAddOption = Boolean(onAddNewOption && value.trim().length >= 2 && !exactMatchExists);
+  const totalOptions = matchedTemplates.length + (showAddOption ? 1 : 0);
+
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [value, open]);
+
+  useEffect(() => {
+    if (!open || activeIndex < 0 || !listRef.current) return;
+    const el = listRef.current.querySelector<HTMLElement>(`[data-opt-idx="${activeIndex}"]`);
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, open]);
 
   useEffect(() => {
     if (!open || !translitOn) {
@@ -188,7 +206,38 @@ export function TitleAutocomplete({
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 180)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') setOpen(false);
+          if (e.key === 'ArrowDown') {
+            if (totalOptions === 0) return;
+            e.preventDefault();
+            if (!open) {
+              setOpen(true);
+              setActiveIndex(0);
+            } else {
+              setActiveIndex((prev) => (prev + 1) % totalOptions);
+            }
+          } else if (e.key === 'ArrowUp') {
+            if (totalOptions === 0) return;
+            e.preventDefault();
+            if (!open) {
+              setOpen(true);
+              setActiveIndex(totalOptions - 1);
+            } else {
+              setActiveIndex((prev) => (prev <= 0 ? totalOptions - 1 : prev - 1));
+            }
+          } else if (e.key === 'Enter' && open && activeIndex >= 0) {
+            e.preventDefault();
+            if (activeIndex < matchedTemplates.length) {
+              applyTemplate(matchedTemplates[activeIndex]);
+            } else if (showAddOption) {
+              handleSaveNewOption();
+            }
+          } else if (e.key === 'Escape') {
+            setOpen(false);
+            setActiveIndex(-1);
+          } else if (e.key === 'Tab') {
+            setOpen(false);
+            setActiveIndex(-1);
+          }
         }}
         onChange={(e) => {
           onChange(e.target.value);
@@ -198,8 +247,9 @@ export function TitleAutocomplete({
         className={baseInputClass}
       />
 
-      {open && (matchedTemplates.length > 0 || wordSuggestions.length > 0 || (onAddNewOption && value.trim().length >= 2 && !exactMatchExists)) && (
+      {open && (matchedTemplates.length > 0 || wordSuggestions.length > 0 || showAddOption) && (
         <div
+          ref={listRef}
           role="listbox"
           className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border-2 border-slate-300 bg-white shadow-xl"
         >
@@ -222,36 +272,87 @@ export function TitleAutocomplete({
             </div>
           )}
 
-          {matchedTemplates.map((pt) => (
+          {matchedTemplates.map((pt, idx) => {
+            const isActive = activeIndex === idx;
+            return (
+              <div
+                key={pt.id}
+                role="option"
+                data-opt-idx={idx}
+                aria-selected={isActive || value.trim() === pt.nameHi}
+                onMouseEnter={() => setActiveIndex(idx)}
+                className={`flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2 text-left text-[15px] transition-colors last:border-b-0 ${
+                  isActive
+                    ? 'border-l-4 border-l-[#1E3A5F] bg-blue-100 pl-2.5 text-[#0F2642]'
+                    : 'hover:bg-blue-50'
+                }`}
+              >
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    applyTemplate(pt);
+                  }}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-2 py-0.5 text-left"
+                >
+                  <span className="truncate font-bold text-slate-900">{pt.nameHi}</span>
+                  <span className="shrink-0 text-xs font-medium text-slate-500">{pt.nameEn}</span>
+                </button>
+                {onDeleteOption && pt.id > 0 && (
+                  <button
+                    type="button"
+                    title="सूची से हटाएँ"
+                    aria-label={`${pt.nameHi} हटाएँ`}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (confirm(`"${pt.nameHi}" को सुझाव सूची से हटाएँ?`)) {
+                        onDeleteOption(pt);
+                      }
+                    }}
+                    className="shrink-0 rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+
+          {showAddOption && (
             <button
-              key={pt.id}
               type="button"
               role="option"
-              aria-selected={value.trim() === pt.nameHi}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                applyTemplate(pt);
-              }}
-              className="flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5 text-left text-[15px] hover:bg-blue-50 last:border-b-0"
-            >
-              <span className="font-bold text-slate-900">{pt.nameHi}</span>
-              <span className="shrink-0 text-xs font-medium text-slate-500">{pt.nameEn}</span>
-            </button>
-          ))}
-
-          {onAddNewOption && value.trim().length >= 2 && !exactMatchExists && (
-            <button
-              type="button"
+              data-opt-idx={matchedTemplates.length}
+              aria-selected={activeIndex === matchedTemplates.length}
               disabled={adding}
+              onMouseEnter={() => setActiveIndex(matchedTemplates.length)}
               onMouseDown={(e) => {
                 e.preventDefault();
                 handleSaveNewOption();
               }}
-              className="flex w-full items-center gap-2 border-t border-slate-200 bg-emerald-50 px-3.5 py-2.5 text-left text-sm font-bold text-emerald-900 hover:bg-emerald-100"
+              className={`flex w-full items-center gap-2 border-t border-slate-200 px-3.5 py-2.5 text-left text-sm font-bold text-emerald-900 transition-colors ${
+                activeIndex === matchedTemplates.length
+                  ? 'border-l-4 border-l-emerald-700 bg-emerald-200 pl-2.5'
+                  : 'bg-emerald-50 hover:bg-emerald-100'
+              }`}
             >
               <Plus className="h-4 w-4 shrink-0" />
               {adding ? 'जोड़ रहे हैं...' : `"${value.trim()}" को सूची में स्थायी रूप से जोड़ें`}
             </button>
+          )}
+
+          {totalOptions > 0 && (
+            <div className="sticky bottom-0 flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-500">
+              <span>↑↓ • Enter • Esc</span>
+              <Link
+                href="/settings#program-types"
+                onMouseDown={(e) => e.stopPropagation()}
+                className="font-bold text-[#1E3A5F] hover:underline"
+              >
+                सूची प्रबंधित करें →
+              </Link>
+            </div>
           )}
         </div>
       )}

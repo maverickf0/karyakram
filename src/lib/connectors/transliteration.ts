@@ -60,6 +60,9 @@ const HINGLISH_TO_HI_GLOSSARY: Record<string, string[]> = {
   haridwar: ['हरिद्वार'],
   rishikesh: ['ऋषिकेश'],
   narmadapuram: ['नर्मदापुरम'],
+  narmdapuram: ['नर्मदापुरम'],
+  narmda: ['नर्मदा', 'नर्मदापुरम'],
+  narmada: ['नर्मदा', 'नर्मदापुरम'],
   hoshangabad: ['नर्मदापुरम', 'होशंगाबाद'],
   itarsi: ['इटारसी'],
   etarsi: ['इटारसी'],
@@ -173,7 +176,6 @@ const HINGLISH_TO_HI_GLOSSARY: Record<string, string[]> = {
   parvati: ['पार्वती'],
   guru: ['गुरु'],
   reva: ['रेवा'],
-  narmada: ['नर्मदा'],
 };
 
 function toItransHint(word: string): string {

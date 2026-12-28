@@ -31,6 +31,16 @@ export interface LocationDTO {
   isActive: boolean;
 }
 
+export interface VenueDTO {
+  id: number;
+  locationId: number;
+  locationNameHi?: string;
+  nameHi: string;
+  nameEn: string;
+  nameHinglish: string;
+  createdAt: string;
+}
+
 export interface ProgramTypeDTO {
   id: number;
   nameHi: string;

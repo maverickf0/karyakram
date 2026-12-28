@@ -13,6 +13,17 @@ export const locations = sqliteTable('locations', {
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
 });
 
+export const venues = sqliteTable('venues', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  locationId: integer('location_id')
+    .notNull()
+    .references(() => locations.id, { onDelete: 'cascade' }),
+  nameHi: text('name_hi').notNull(),
+  nameEn: text('name_en').notNull().default(''),
+  nameHinglish: text('name_hinglish').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+});
+
 export const programTypes = sqliteTable('program_types', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   nameHi: text('name_hi').notNull(),

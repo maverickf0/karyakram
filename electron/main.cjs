@@ -116,13 +116,58 @@ function isPortOpen(port) {
   });
 }
 
-async function waitForServer(port, timeoutMs = 30000) {
+function httpGetOk(port, urlPath, timeoutMs = 15000) {
+  return new Promise((resolve) => {
+    const req = http.get(
+      { host: '127.0.0.1', port, path: urlPath, timeout: timeoutMs },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode >= 200 && res.statusCode < 400));
+      }
+    );
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function waitForServer(port, timeoutMs = 45000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    if (await isPortOpen(port)) return true;
+    if (await httpGetOk(port, '/api/mobile/ping', 4000)) return true;
     await new Promise((r) => setTimeout(r, 350));
   }
   return false;
+}
+
+async function warmupCoreRoutes(port, onProgress) {
+  const routes = [
+    { path: '/', label: 'मुख्य सूची तैयार हो रही है...' },
+    { path: '/visited', label: 'हो चुके पेज तैयार हो रहा है...' },
+    { path: '/sync', label: 'मोबाइल सिंक तैयार हो रहा है...' },
+    { path: '/print', label: 'प्रिंट स्टूडियो तैयार हो रहा है...' },
+    { path: '/backups', label: 'बैकअप पेज तैयार हो रहा है...' },
+    { path: '/settings', label: 'सेटिंग्स लोड हो रही हैं...' },
+    { path: '/locations', label: 'शहर व गार्डन सूची लोड हो रही है...' },
+    { path: '/api/settings', label: 'सेटिंग्स डेटा लोड हो रहा है...' },
+    { path: '/api/locations', label: 'शहर सूची लोड हो रही है...' },
+    { path: '/api/program-types', label: 'कार्यक्रम सुझाव लोड हो रहे हैं...' },
+    { path: '/api/venues', label: 'स्थान व गार्डन लोड हो रहे हैं...' },
+    { path: '/api/programs', label: 'कार्यक्रम लोड हो रहे हैं...' },
+  ];
+  let done = 0;
+  onProgress(35, 'डेटा और पेज लोड हो रहे हैं...');
+  await Promise.all(
+    routes.map(async (r) => {
+      await httpGetOk(port, r.path, 20000);
+      done += 1;
+      const pct = 35 + Math.round((done / routes.length) * 60);
+      onProgress(pct, r.label);
+    })
+  );
+  onProgress(100, 'तैयार है! शुरू हो रहा है...');
 }
 
 function getStandaloneServerPath() {
@@ -272,6 +317,55 @@ function setupAutoUpdater() {
     setImmediate(() => autoUpdater.quitAndInstall(false, true));
     return { ok: true };
   });
+
+  ipcMain.handle('print:preview-pdf', async (_event, options) => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return { ok: false, error: 'Main window not available' };
+    }
+    try {
+      const landscape = Boolean(options?.landscape);
+      const pdfData = await mainWindow.webContents.printToPDF({
+        printBackground: true,
+        pageSize: 'A4',
+        landscape,
+        preferCSSPageSize: true,
+      });
+
+      const tmpFile = path.join(
+        app.getPath('temp'),
+        `karyakram-suchi-preview-${Date.now()}.pdf`
+      );
+      fs.writeFileSync(tmpFile, pdfData);
+
+      const previewWin = new BrowserWindow({
+        width: landscape ? 1180 : 940,
+        height: 820,
+        title: `प्रिंट प्रीव्यू (A4 ${landscape ? 'Landscape' : 'Portrait'}) — कार्यक्रम सूची`,
+        parent: mainWindow,
+        autoHideMenuBar: true,
+        backgroundColor: '#323639',
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+        },
+      });
+      previewWin.setMenuBarVisibility(false);
+      await previewWin.loadFile(tmpFile);
+      previewWin.on('closed', () => {
+        try {
+          if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+        } catch {
+          // ignore cleanup failure
+        }
+      });
+
+      return { ok: true };
+    } catch (err) {
+      appendLog(`ERROR: print:preview-pdf failed: ${err?.message || String(err)}`);
+      return { ok: false, error: err?.message || String(err) };
+    }
+  });
 }
 
 function getLoadingHtml() {
@@ -280,22 +374,88 @@ function getLoadingHtml() {
 <head>
 <meta charset="utf-8" />
 <style>
-  body { margin:0; font-family: "Nirmala UI", system-ui, sans-serif; background:#f5f5f2; display:flex; align-items:center; justify-content:center; height:100vh; color:#1e3a5f; }
-  .box { text-align:center; }
-  .ring { width:44px; height:44px; border:4px solid #cbd5e1; border-top-color:#1e3a5f; border-radius:50%; margin:0 auto 16px; animation:spin 0.9s linear infinite; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Nirmala UI", system-ui, -apple-system, sans-serif;
+    background: linear-gradient(160deg, #f5f5f2 0%, #e9eef5 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    color: #1e3a5f;
+  }
+  .card {
+    width: 360px;
+    background: #ffffff;
+    border: 2px solid #cbd5e1;
+    border-top: 5px solid #1e3a5f;
+    border-radius: 18px;
+    padding: 36px 32px 30px;
+    text-align: center;
+    box-shadow: 0 18px 40px -20px rgba(30, 58, 95, 0.25);
+  }
+  .ring {
+    width: 48px;
+    height: 48px;
+    border: 4px solid #e2e8f0;
+    border-top-color: #1e3a5f;
+    border-radius: 50%;
+    margin: 0 auto 18px;
+    animation: spin 0.85s linear infinite;
+  }
   @keyframes spin { to { transform: rotate(360deg); } }
-  h1 { font-size:26px; margin:0 0 6px; }
-  p { font-size:15px; color:#475569; margin:0; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: 0.2px; }
+  .sub { font-size: 13px; font-weight: 600; color: #64748b; margin: 0 0 20px; }
+  .track {
+    width: 100%;
+    height: 8px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .fill {
+    height: 100%;
+    width: 12%;
+    background: linear-gradient(90deg, #1e3a5f, #2b5284);
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+  #status {
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+    margin: 0;
+    min-height: 20px;
+  }
 </style>
 </head>
 <body>
-  <div class="box">
+  <div class="card">
     <div class="ring"></div>
     <h1>कार्यक्रम सूची</h1>
-    <p>शुरू हो रहा है, कृपया प्रतीक्षा करें...</p>
+    <p class="sub">KaryaKram Suchi</p>
+    <div class="track"><div id="bar" class="fill"></div></div>
+    <p id="status">सर्वर शुरू हो रहा है...</p>
   </div>
 </body>
 </html>`;
+}
+
+function updateLoaderProgress(win, pct, text) {
+  if (!win || win.isDestroyed()) return;
+  const safeText = JSON.stringify(text);
+  win.webContents
+    .executeJavaScript(
+      `(() => {
+        const b = document.getElementById('bar');
+        const s = document.getElementById('status');
+        if (b) b.style.width = '${Math.min(100, Math.max(5, Number(pct) || 5))}%';
+        if (s) s.textContent = ${safeText};
+      })();`
+    )
+    .catch(() => {});
 }
 
 async function createMainWindow() {
@@ -337,19 +497,23 @@ async function createMainWindow() {
   });
 
   await mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(getLoadingHtml())}`);
+  updateLoaderProgress(mainWindow, 15, 'सर्वर की जांच हो रही है...');
 
   const oursAlreadyUp = await isOurServerRunning(PREFERRED_PORT);
   if (oursAlreadyUp) {
     activePort = PREFERRED_PORT;
     localUrl = `http://127.0.0.1:${activePort}`;
+    updateLoaderProgress(mainWindow, 30, 'डेटा लोड किया जा रहा है...');
   } else {
     activePort = isDev ? PREFERRED_PORT : await pickFreePort(PREFERRED_PORT);
     localUrl = `http://127.0.0.1:${activePort}`;
+    updateLoaderProgress(mainWindow, 22, 'लोकल सर्वर शुरू हो रहा है...');
     await startEmbeddedNextServer(activePort);
   }
 
-  const ready = await waitForServer(activePort, 30000);
+  const ready = await waitForServer(activePort, 45000);
   if (ready) {
+    await warmupCoreRoutes(activePort, (pct, msg) => updateLoaderProgress(mainWindow, pct, msg));
     await mainWindow.loadURL(localUrl);
   } else {
     appendLog(`ERROR: Server did not become ready on port ${activePort}`);

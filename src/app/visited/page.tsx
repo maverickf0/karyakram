@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { ProgramFormDrawer } from '@/components/ProgramFormDrawer';
+import { PaginationBar } from '@/components/PaginationBar';
 import {
   formatDateRangeCompact,
   formatShortDate,
@@ -31,6 +32,9 @@ export default function VisitedHistoryPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [sort, setSort] = useState<SortMode>('date_desc');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [totalCount, setTotalCount] = useState(0);
 
   const [programs, setPrograms] = useState<ProgramDTO[]>([]);
   const [locations, setLocations] = useState<LocationDTO[]>([]);
@@ -72,15 +76,22 @@ export default function VisitedHistoryPage() {
       if (query.trim()) qs.set('q', query.trim());
       if (cityId !== 'all') qs.set('cityId', cityId);
       qs.set('sort', sort);
+      qs.set('page', String(page));
+      qs.set('pageSize', pageSize === 0 ? 'all' : String(pageSize));
 
       const res = await fetch(`/api/programs?${qs.toString()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setPrograms(data.items || []);
+        setTotalCount(typeof data.total === 'number' ? data.total : (data.items?.length || 0));
       }
     } finally {
       setLoading(false);
     }
+  }, [dateFrom, dateTo, query, cityId, sort, page, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
   }, [dateFrom, dateTo, query, cityId, sort]);
 
   useEffect(() => {
@@ -262,11 +273,11 @@ export default function VisitedHistoryPage() {
       )}
 
       {/* Visited Table */}
-      <div className="overflow-hidden rounded-xl border-2 border-emerald-700/40 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b-2 border-emerald-700/30 bg-emerald-800 px-5 py-3 text-white">
+      <div className="rounded-xl border-2 border-emerald-700/40 bg-white shadow-sm">
+        <div className="sticky top-[66px] z-20 flex h-12 items-center justify-between rounded-t-[10px] border-b-2 border-emerald-700/30 bg-emerald-800 px-5 text-white shadow-sm">
           <span className="text-lg font-bold">{t(lang, 'visitedOnly')}</span>
           <span className="rounded-full bg-white/20 px-3 py-0.5 text-base font-bold">
-            {programs.length}
+            {totalCount}
           </span>
         </div>
 
@@ -285,29 +296,29 @@ export default function VisitedHistoryPage() {
             </Link>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left">
+          <div className="overflow-x-clip">
+            <table className="w-full min-w-[780px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="border-b-2 border-slate-300 bg-slate-100 text-base font-bold text-slate-900">
-                  <th className="w-14 border-r border-slate-300 px-3 py-3 text-center">
+                <tr className="text-base font-bold text-slate-900">
+                  <th className="sticky top-[114px] z-10 w-14 border-b-2 border-r border-slate-300 bg-slate-100 px-3 py-3 text-center shadow-sm">
                     {t(lang, 'colSno')}
                   </th>
-                  <th className="w-32 border-r border-slate-300 px-3 py-3">
+                  <th className="sticky top-[114px] z-10 w-32 border-b-2 border-r border-slate-300 bg-slate-100 px-3 py-3 shadow-sm">
                     {t(lang, 'colDate')}
                   </th>
-                  <th className="w-36 border-r border-slate-300 px-3 py-3">
+                  <th className="sticky top-[114px] z-10 w-36 border-b-2 border-r border-slate-300 bg-slate-100 px-3 py-3 shadow-sm">
                     {t(lang, 'colCity')}
                   </th>
-                  <th className="border-r border-slate-300 px-4 py-3">
+                  <th className="sticky top-[114px] z-10 border-b-2 border-r border-slate-300 bg-slate-100 px-4 py-3 shadow-sm">
                     {t(lang, 'colProgram')}
                   </th>
-                  <th className="w-[26%] border-r border-slate-300 px-4 py-3">
+                  <th className="sticky top-[114px] z-10 w-[26%] border-b-2 border-r border-slate-300 bg-slate-100 px-4 py-3 shadow-sm">
                     {t(lang, 'colVenue')}
                   </th>
-                  <th className="w-36 border-r border-slate-300 px-3 py-3">
+                  <th className="sticky top-[114px] z-10 w-36 border-b-2 border-r border-slate-300 bg-slate-100 px-3 py-3 shadow-sm">
                     {t(lang, 'colTime')}
                   </th>
-                  <th className="w-36 px-3 py-3 text-center">
+                  <th className="sticky top-[114px] z-10 w-36 border-b-2 border-slate-300 bg-slate-100 px-3 py-3 text-center shadow-sm">
                     {lang === 'en' ? 'Actions' : 'कार्रवाई'}
                   </th>
                 </tr>
@@ -328,7 +339,7 @@ export default function VisitedHistoryPage() {
                       className="border-b border-slate-300 bg-white hover:bg-emerald-50/40"
                     >
                       <td className="border-r border-slate-300 px-3 py-4 text-center text-lg font-bold">
-                        {idx + 1}
+                        {pageSize === 0 ? idx + 1 : (page - 1) * pageSize + idx + 1}
                       </td>
                       <td className="border-r border-slate-300 px-3 py-4 text-base font-bold text-slate-800 whitespace-nowrap">
                         {formatShortDate(p.startDate)}
@@ -403,6 +414,17 @@ export default function VisitedHistoryPage() {
           </div>
         )}
       </div>
+
+      {!loading && totalCount > 0 && (
+        <PaginationBar
+          page={page}
+          pageSize={pageSize}
+          total={totalCount}
+          lang={lang}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      )}
     </div>
   );
 }

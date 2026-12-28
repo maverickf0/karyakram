@@ -327,6 +327,8 @@ function MobileAppInner() {
       }
       if (bad.length > 0) {
         nextErrors.phone = `कृपया सही 10-अंकीय फ़ोन नंबर लिखें (${bad.join(', ')})।`;
+      } else if (validPhones.length > 2) {
+        nextErrors.phone = 'अधिकतम 2 फ़ोन नंबर ही जोड़ सकते हैं।';
       }
     }
 
@@ -683,6 +685,21 @@ function MobileAppInner() {
                 }
                 return newOpt;
               }}
+              onDeleteOption={async (pt) => {
+                const next = cachedTypes.filter((x) => x.id !== pt.id);
+                setCachedTypes(next);
+                try {
+                  localStorage.setItem(STORAGE_TYPES_KEY, JSON.stringify(next));
+                } catch {
+                  // ignore
+                }
+                const base = cfg.serverUrl.replace(/\/+$/, '');
+                if (base && online && pt.id > 0) {
+                  fetch(`${base}/api/program-types/${pt.id}`, {
+                    method: 'DELETE',
+                  }).catch(() => {});
+                }
+              }}
               ariaInvalid={Boolean(errors.title)}
               ariaDescribedBy={errors.title ? 'err-title' : undefined}
               value={titleHi}
@@ -771,7 +788,7 @@ function MobileAppInner() {
           {/* 3. Phone Number (always visible near the top!) */}
           <div>
             <label htmlFor="m-phone" className={labelCls}>
-              3. फ़ोन नंबर (10 अंक)
+              3. फ़ोन नंबर (अधिकतम 2, कॉमा से)
             </label>
             <input
               id="m-phone"
@@ -781,7 +798,7 @@ function MobileAppInner() {
               aria-describedby={errors.phone ? 'err-phone' : undefined}
               value={phoneInput}
               onChange={(e) => {
-                setPhoneInput(e.target.value);
+                setPhoneInput(e.target.value.replace(/[^\d,\s+\-;/]/g, ''));
                 if (errors.phone) setErrors((p) => ({ ...p, phone: undefined }));
               }}
               placeholder="9575861077, 7479449442"

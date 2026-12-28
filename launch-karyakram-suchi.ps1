@@ -1,9 +1,10 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $AppDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $AppDir
 
 $Url = 'http://127.0.0.1:3000'
 $Port = 3000
+$ElectronBin = Join-Path $AppDir 'node_modules\.bin\electron.cmd'
 
 function Test-PortListening {
   param([int]$TargetPort)
@@ -23,59 +24,40 @@ function Test-PortListening {
   }
 }
 
-if (Test-PortListening -TargetPort $Port) {
-  Write-Host "KaryaKram Suchi is already running at $Url"
+function Launch-DesktopApp {
+  if (Test-Path $ElectronBin) {
+    Start-Process -FilePath $ElectronBin -ArgumentList '.' -WorkingDirectory $AppDir -WindowStyle Hidden
+    return
+  }
   Start-Process $Url
-  exit 0
 }
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   Write-Host "[ERROR] Node.js is not installed. Please install Node.js 20+." -ForegroundColor Red
-  Read-Host "Press Enter to close"
   exit 1
 }
 
 if (-not (Test-Path (Join-Path $AppDir 'node_modules'))) {
-  Write-Host "Installing dependencies (first time only)..."
   npm install
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host "[ERROR] npm install failed." -ForegroundColor Red
-    Read-Host "Press Enter to close"
-    exit 1
-  }
+  if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
-if (-not (Test-Path (Join-Path $AppDir '.next'))) {
-  Write-Host "Building app (first time only)..."
-  npm run build
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host "[ERROR] npm run build failed." -ForegroundColor Red
-    Read-Host "Press Enter to close"
-    exit 1
-  }
+if (Test-PortListening -TargetPort $Port) {
+  # Server is already running — just open/focus the Electron Desktop App window
+  Launch-DesktopApp
+  exit 0
 }
 
-Write-Host "Starting KaryaKram Suchi locally at $Url ..."
-$serverProc = Start-Process -FilePath "npm.cmd" -ArgumentList "run","start" -WorkingDirectory $AppDir -PassThru -NoNewWindow
+# Start Next.js hot-reload dev server silently in the background
+$serverProc = Start-Process -FilePath 'node.exe' -ArgumentList 'node_modules/next/dist/bin/next','dev','-H','0.0.0.0','-p','3000' -WorkingDirectory $AppDir -WindowStyle Hidden -PassThru
 
-# Wait up to 25 seconds for server to become ready
-$ready = $false
-for ($i = 0; $i -lt 50; $i++) {
+# Wait up to 30 seconds for server to become ready
+for ($i = 0; $i -lt 60; $i++) {
   if (Test-PortListening -TargetPort $Port) {
-    $ready = $true
     break
   }
   Start-Sleep -Milliseconds 500
 }
 
-if ($ready) {
-  Write-Host "Ready! Opening browser at $Url"
-  Start-Process $Url
-} else {
-  Write-Host "[WARN] Server is still starting. You can open $Url manually."
-}
-
-Write-Host "Keep this window minimized while using KaryaKram Suchi. Close it to stop the server."
-if ($serverProc) {
-  $serverProc.WaitForExit()
-}
+# Launch native Electron Desktop App window (no browser!)
+Launch-DesktopApp

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { ProgramFormDrawer } from '@/components/ProgramFormDrawer';
+import { PaginationBar } from '@/components/PaginationBar';
 import { OFFLINE_CITIES } from '@/lib/india-cities';
 import {
   addDaysIso,
@@ -44,7 +45,9 @@ export default function ScheduleBoardPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [highlightedOnly, setHighlightedOnly] = useState(false);
   const [sort, setSort] = useState<SortMode>('city');
-  const [fromLocationId, setFromLocationId] = useState<string>('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [totalCount, setTotalCount] = useState(0);
 
   const [programs, setPrograms] = useState<ProgramDTO[]>([]);
   const [locations, setLocations] = useState<LocationDTO[]>([]);
@@ -55,6 +58,7 @@ export default function ScheduleBoardPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<ProgramDTO | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
+  const [searchActiveIdx, setSearchActiveIdx] = useState(-1);
 
   const citySuggestions = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -93,12 +97,6 @@ export default function ScheduleBoardPage() {
         ? settings.highlightLabelHinglish
         : settings.highlightLabelHi;
 
-  useEffect(() => {
-    if (settings.baseLocationId && !fromLocationId) {
-      setFromLocationId(String(settings.baseLocationId));
-    }
-  }, [settings.baseLocationId, fromLocationId]);
-
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 2800);
@@ -132,17 +130,23 @@ export default function ScheduleBoardPage() {
       if (statusFilter !== 'all') qs.set('status', statusFilter);
       if (highlightedOnly) qs.set('highlightedOnly', 'true');
       qs.set('sort', sort);
-      if (fromLocationId) qs.set('fromLocationId', fromLocationId);
+      qs.set('page', String(page));
+      qs.set('pageSize', pageSize === 0 ? 'all' : String(pageSize));
 
       const res = await fetch(`/api/programs?${qs.toString()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setPrograms(data.items || []);
+        setTotalCount(typeof data.total === 'number' ? data.total : (data.items?.length || 0));
       }
     } finally {
       setLoading(false);
     }
-  }, [dateFrom, dateTo, query, cityId, timeSlot, statusFilter, highlightedOnly, sort, fromLocationId]);
+  }, [dateFrom, dateTo, query, cityId, timeSlot, statusFilter, highlightedOnly, sort, page, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [dateFrom, dateTo, query, cityId, timeSlot, statusFilter, highlightedOnly, sort]);
 
   useEffect(() => {
     loadMeta();
@@ -222,7 +226,7 @@ export default function ScheduleBoardPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ isArchived: true }),
     });
-    showToast('सूची से हटा दिया गया');
+    showToast('कचरा पेटी में भेजा गया (बैकअप → कचरा पेटी से 30 दिन तक वापस लाएँ)');
     loadPrograms();
   };
 
@@ -236,13 +240,11 @@ export default function ScheduleBoardPage() {
     if (statusFilter !== 'all') qs.set('status', statusFilter);
     if (highlightedOnly) qs.set('highlightedOnly', 'true');
     qs.set('sort', sort);
-    if (fromLocationId) qs.set('fromLocationId', fromLocationId);
     qs.set('groupByCity', sort === 'city' ? 'true' : 'false');
     return qs.toString();
   };
 
   const isCityGrouped = sort === 'city' || sort === 'city_alpha';
-  const showDistanceCol = sort === 'distance';
 
   return (
     <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-5 sm:px-6">
@@ -255,7 +257,7 @@ export default function ScheduleBoardPage() {
       {/* Simple Classic Header Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-lg font-bold text-slate-800">
-          {t(lang, 'totalEvents')}: <span className="text-[#1E3A5F]">{programs.length}</span>
+          {t(lang, 'totalEvents')}: <span className="text-[#1E3A5F]">{totalCount}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -300,42 +302,80 @@ export default function ScheduleBoardPage() {
             autoCapitalize="off"
             spellCheck={false}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSearchActiveIdx(-1);
+            }}
             onFocus={() => setSearchFocused(true)}
             onBlur={() => setTimeout(() => setSearchFocused(false), 160)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') setSearchFocused(false);
+              if (e.key === 'ArrowDown') {
+                if (citySuggestions.length === 0) return;
+                e.preventDefault();
+                if (!searchFocused) {
+                  setSearchFocused(true);
+                  setSearchActiveIdx(0);
+                } else {
+                  setSearchActiveIdx((prev) => (prev + 1) % citySuggestions.length);
+                }
+              } else if (e.key === 'ArrowUp') {
+                if (citySuggestions.length === 0) return;
+                e.preventDefault();
+                if (!searchFocused) {
+                  setSearchFocused(true);
+                  setSearchActiveIdx(citySuggestions.length - 1);
+                } else {
+                  setSearchActiveIdx((prev) => (prev <= 0 ? citySuggestions.length - 1 : prev - 1));
+                }
+              } else if (e.key === 'Enter' && searchFocused && searchActiveIdx >= 0 && citySuggestions[searchActiveIdx]) {
+                e.preventDefault();
+                setQuery(citySuggestions[searchActiveIdx].nameHi);
+                setSearchFocused(false);
+                setSearchActiveIdx(-1);
+              } else if (e.key === 'Escape') {
+                setSearchFocused(false);
+                setSearchActiveIdx(-1);
+              }
             }}
             placeholder={t(lang, 'searchPlaceholder')}
             className="w-full rounded-lg border-2 border-slate-300 bg-slate-50 py-3 pl-12 pr-4 text-lg font-medium text-slate-900 placeholder:text-slate-500 focus:border-[#1E3A5F] focus:bg-white focus:outline-none"
           />
           {searchFocused && citySuggestions.length > 0 && (
-            <div className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-lg border-2 border-slate-300 bg-white shadow-lg">
-              {citySuggestions.map((loc) => (
-                <button
-                  key={loc.key}
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    setQuery(loc.nameHi);
-                    setSearchFocused(false);
-                  }}
-                  className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 text-left text-base hover:bg-slate-100 last:border-b-0"
-                >
-                  <span className="flex items-center gap-2 font-bold text-slate-900">
-                    <MapPin className="h-4 w-4 text-[#D97706]" />
-                    {loc.nameHi}
-                    {loc.nameEn && loc.nameEn !== loc.nameHi && (
-                      <span className="font-medium text-slate-500">({loc.nameEn})</span>
-                    )}
-                  </span>
-                  {loc.aliases.length > 0 && (
-                    <span className="truncate text-xs font-medium text-slate-500">
-                      {loc.aliases.slice(0, 3).join(', ')}
+            <div role="listbox" className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-lg border-2 border-slate-300 bg-white shadow-lg">
+              {citySuggestions.map((loc, idx) => {
+                const isActive = searchActiveIdx === idx;
+                return (
+                  <button
+                    key={loc.key}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseEnter={() => setSearchActiveIdx(idx)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setQuery(loc.nameHi);
+                      setSearchFocused(false);
+                      setSearchActiveIdx(-1);
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 text-left text-base last:border-b-0 ${
+                      isActive ? 'bg-blue-100 ring-1 ring-inset ring-[#1E3A5F]/40' : 'hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 font-bold text-slate-900">
+                      <MapPin className="h-4 w-4 text-[#D97706]" />
+                      {loc.nameHi}
+                      {loc.nameEn && loc.nameEn !== loc.nameHi && (
+                        <span className="font-medium text-slate-500">({loc.nameEn})</span>
+                      )}
                     </span>
-                  )}
-                </button>
-              ))}
+                    {loc.aliases.length > 0 && (
+                      <span className="truncate text-xs font-medium text-slate-500">
+                        {loc.aliases.slice(0, 3).join(', ')}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -422,7 +462,6 @@ export default function ScheduleBoardPage() {
               <option value="time">{t(lang, 'sortTime')}</option>
               <option value="time_desc">{t(lang, 'sortTimeDesc')}</option>
               <option value="date_desc">{t(lang, 'sortDateDesc')}</option>
-              <option value="distance">{t(lang, 'sortDistance')}</option>
               <option value="highlight">{t(lang, 'sortHighlight')}</option>
               <option value="ending_soon">{t(lang, 'sortEndingSoon')}</option>
             </select>
@@ -459,7 +498,7 @@ export default function ScheduleBoardPage() {
           </div>
         </div>
 
-        {/* Quick Date Buttons + Status Filter + Distance Origin */}
+        {/* Quick Date Buttons + Status Filter */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -500,23 +539,6 @@ export default function ScheduleBoardPage() {
               <option value="visited">{t(lang, 'visitedOnly')}</option>
             </select>
           </div>
-
-          {sort === 'distance' && (
-            <div className="flex items-center gap-2 text-base font-bold text-slate-800">
-              <span>{t(lang, 'fromLocation')}:</span>
-              <select
-                value={fromLocationId}
-                onChange={(e) => setFromLocationId(e.target.value)}
-                className="rounded-lg border-2 border-[#1E3A5F] bg-white px-3 py-1 text-base font-bold text-[#1E3A5F]"
-              >
-                {topCities.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nameHi}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
         </div>
       </section>
 
@@ -570,47 +592,42 @@ export default function ScheduleBoardPage() {
           {groupedByDate.map(([dateStr, dayItems]) => {
             let serial = 1;
             let lastCityKey = '';
-            const totalCols = 5 + (isCityGrouped ? 0 : 1) + (showDistanceCol ? 1 : 0);
+            const totalCols = 5 + (isCityGrouped ? 0 : 1);
 
             return (
               <div
                 key={dateStr}
-                className="overflow-hidden rounded-xl border-2 border-slate-400 bg-white shadow-sm"
+                className="rounded-xl border-2 border-slate-400 bg-white shadow-sm"
               >
-                {/* Classic Bold Day Banner */}
-                <div className="border-b-2 border-slate-400 bg-[#1E3A5F] px-5 py-3 text-center text-white">
+                {/* Classic Bold Sticky Day Banner */}
+                <div className="sticky top-[66px] z-20 flex h-14 items-center justify-center rounded-t-[10px] border-b-2 border-slate-400 bg-[#1E3A5F] px-5 text-center text-white shadow-sm">
                   <h2 className="text-2xl font-bold tracking-wide">
                     {formatDayHeading(dateStr, lang)}
                   </h2>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[760px] border-collapse text-left">
+                <div className="overflow-x-clip">
+                  <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
                     <thead>
-                      <tr className="border-b-2 border-slate-400 bg-slate-100 text-base font-bold text-slate-900">
-                        <th className="w-14 border-r border-slate-300 px-3 py-3 text-center">
+                      <tr className="text-base font-bold text-slate-900">
+                        <th className="sticky top-[122px] z-10 w-14 border-b-2 border-r border-slate-300 border-b-slate-400 bg-slate-100 px-3 py-3 text-center shadow-sm">
                           {t(lang, 'colSno')}
                         </th>
                         {!isCityGrouped && (
-                          <th className="w-40 border-r border-slate-300 px-4 py-3">
+                          <th className="sticky top-[122px] z-10 w-40 border-b-2 border-r border-slate-300 border-b-slate-400 bg-slate-100 px-4 py-3 shadow-sm">
                             {t(lang, 'colCity')}
                           </th>
                         )}
-                        <th className="border-r border-slate-300 px-4 py-3">
+                        <th className="sticky top-[122px] z-10 border-b-2 border-r border-slate-300 border-b-slate-400 bg-slate-100 px-4 py-3 shadow-sm">
                           {t(lang, 'colProgram')}
                         </th>
-                        <th className="w-[30%] border-r border-slate-300 px-4 py-3">
+                        <th className="sticky top-[122px] z-10 w-[30%] border-b-2 border-r border-slate-300 border-b-slate-400 bg-slate-100 px-4 py-3 shadow-sm">
                           {t(lang, 'colVenue')}
                         </th>
-                        <th className="w-44 border-r border-slate-300 px-4 py-3">
+                        <th className="sticky top-[122px] z-10 w-44 border-b-2 border-r border-slate-300 border-b-slate-400 bg-slate-100 px-4 py-3 shadow-sm">
                           {t(lang, 'colTime')}
                         </th>
-                        {showDistanceCol && (
-                          <th className="w-28 border-r border-slate-300 px-3 py-3 text-center">
-                            {t(lang, 'colDistance')}
-                          </th>
-                        )}
-                        <th className="w-48 px-3 py-3 text-center">
+                        <th className="sticky top-[122px] z-10 w-48 border-b-2 border-b-slate-400 bg-slate-100 px-3 py-3 text-center shadow-sm">
                           {lang === 'en' ? 'Actions' : 'कार्रवाई'}
                         </th>
                       </tr>
@@ -715,14 +732,6 @@ export default function ScheduleBoardPage() {
                                 )}
                               </td>
 
-                              {showDistanceCol && (
-                                <td className="border-r border-slate-300 px-3 py-4 text-center text-base font-bold text-slate-900">
-                                  {p.distanceKm != null
-                                    ? `${p.distanceSource === 'haversine' ? '~' : ''}${p.distanceKm} ${t(lang, 'km')}`
-                                    : '—'}
-                                </td>
-                              )}
-
                               <td className="px-2 py-3 text-center">
                                 <div className="inline-flex items-center gap-1">
                                   <button
@@ -785,6 +794,17 @@ export default function ScheduleBoardPage() {
               </div>
             );
           })}
+
+          {!loading && totalCount > 0 && (
+            <PaginationBar
+              page={page}
+              pageSize={pageSize}
+              total={totalCount}
+              lang={lang}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          )}
         </div>
       )}
     </div>

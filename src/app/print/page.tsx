@@ -53,7 +53,6 @@ function PrintStudioInner() {
   const [stackDays, setStackDays] = useState(true);
   const [showPhones, setShowPhones] = useState(false);
   const [showType, setShowType] = useState(false);
-  const [showDistance, setShowDistance] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [showDayBadge, setShowDayBadge] = useState(false);
@@ -64,17 +63,23 @@ function PrintStudioInner() {
   const [programs, setPrograms] = useState<ProgramDTO[]>([]);
   const [snapshotTitle, setSnapshotTitle] = useState('');
   const [loading, setLoading] = useState(true);
+  const [openingPreview, setOpeningPreview] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [isDesktopApp, setIsDesktopApp] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.karyakramDesktop?.previewPrintPdf) {
+      setIsDesktopApp(true);
+    }
+  }, []);
 
   const handleSortChange = (nextSort: SortMode) => {
     setSort(nextSort);
-    // Automatically group by city for city sorts, and flatten for time/date/distance sorts
+    // Automatically group by city for city sorts, and flatten for time/date sorts
     if (nextSort === 'city' || nextSort === 'city_alpha') {
       setGroupByCity(true);
     } else {
       setGroupByCity(false);
-    }
-    if (nextSort === 'distance') {
-      setShowDistance(true);
     }
   };
 
@@ -85,7 +90,6 @@ function PrintStudioInner() {
       setGroupByCity(true);
       setShowPhones(false);
       setShowType(false);
-      setShowDistance(false);
       setShowStatus(false);
       setShowNotes(false);
       setFontScale('normal');
@@ -94,7 +98,6 @@ function PrintStudioInner() {
       setGroupByCity(true);
       setShowPhones(true);
       setShowType(true);
-      setShowDistance(true);
       setShowStatus(true);
       setShowNotes(true);
       setFontScale('compact');
@@ -103,7 +106,6 @@ function PrintStudioInner() {
       setGroupByCity(true);
       setShowPhones(true);
       setShowType(false);
-      setShowDistance(true);
       setShowStatus(false);
       setShowNotes(false);
       setFontScale('large');
@@ -195,7 +197,7 @@ function PrintStudioInner() {
     qs.set('lang', language);
     qs.set('groupByCity', String(groupByCity));
     qs.set('showPhones', String(showPhones));
-    qs.set('showDistance', String(showDistance));
+    qs.set('showDistance', 'false');
     qs.set('showStatus', String(showStatus));
     qs.set('showNotes', String(showNotes));
     qs.set('highlightFill', String(highlightMode === 'yellow'));
@@ -303,7 +305,6 @@ function PrintStudioInner() {
               <option value="time_desc">{t(lang, 'sortTimeDesc')}</option>
               <option value="date_desc">{t(lang, 'sortDateDesc')}</option>
               <option value="highlight">{t(lang, 'sortHighlight')}</option>
-              <option value="distance">{t(lang, 'sortDistance')}</option>
               <option value="ending_soon">{t(lang, 'sortEndingSoon')}</option>
             </select>
           </div>
@@ -432,7 +433,6 @@ function PrintStudioInner() {
                     ['दिन साथ में', stackDays, setStackDays],
                     ['फ़ोन कॉलम', showPhones, setShowPhones],
                     ['प्रकार कॉलम', showType, setShowType],
-                    ['दूरी कॉलम', showDistance, setShowDistance],
                     ['स्थिति कॉलम', showStatus, setShowStatus],
                     ['विवरण कॉलम', showNotes, setShowNotes],
                     ['दिन संख्या', showDayBadge, setShowDayBadge],
@@ -455,14 +455,53 @@ function PrintStudioInner() {
 
           {/* Primary Actions */}
           <div className="sticky -bottom-5 -mx-5 space-y-2.5 border-t-2 border-slate-200 bg-white px-5 pb-5 pt-3">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-3 text-lg font-bold text-white shadow hover:bg-[#152B47]"
-            >
-              <Printer className="h-5 w-5" />
-              प्रिंट / Save PDF
-            </button>
+            {previewError && (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700">
+                {previewError}
+              </p>
+            )}
+            {isDesktopApp ? (
+              <>
+                <button
+                  type="button"
+                  disabled={openingPreview || loading}
+                  onClick={async () => {
+                    setPreviewError('');
+                    setOpeningPreview(true);
+                    try {
+                      const res = await window.karyakramDesktop?.previewPrintPdf({
+                        landscape: orientation === 'landscape',
+                      });
+                      if (!res?.ok) {
+                        setPreviewError(res?.error || 'PDF प्रीव्यू नहीं खुल पाया');
+                      }
+                    } finally {
+                      setOpeningPreview(false);
+                    }
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-3 text-lg font-bold text-white shadow hover:bg-[#152B47] disabled:opacity-60"
+                >
+                  <Printer className="h-5 w-5" />
+                  {openingPreview ? 'प्रीव्यू खुल रहा है...' : 'प्रिंट प्रीव्यू / Save PDF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#1E3A5F] bg-white px-4 py-2 text-sm font-bold text-[#1E3A5F] hover:bg-slate-50"
+                >
+                  सीधा प्रिंट करें (Direct Print)
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-3 text-lg font-bold text-white shadow hover:bg-[#152B47]"
+              >
+                <Printer className="h-5 w-5" />
+                प्रिंट / Save PDF
+              </button>
+            )}
             <a
               href={excelHref}
               className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-emerald-700 bg-emerald-50 px-4 py-2.5 text-base font-bold text-emerald-900 hover:bg-emerald-100"
@@ -491,7 +530,7 @@ function PrintStudioInner() {
               stackDays={stackDays}
               showPhones={showPhones}
               showType={showType}
-              showDistance={showDistance}
+              showDistance={false}
               showStatus={showStatus}
               showNotes={showNotes}
               showDayBadge={showDayBadge}

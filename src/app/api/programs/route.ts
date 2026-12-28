@@ -11,15 +11,35 @@ import {
 import { touchLastUpdated } from '@/lib/settings-service';
 import type { SortMode } from '@/lib/types';
 import { normalizeIndianPhone, programInputSchema } from '@/lib/validation';
+import { purgeExpiredTrash } from '@/lib/trash';
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __karyakramLastTrashPurgeMs: number | undefined;
+}
+
+function maybePurgeTrashHourly() {
+  const now = Date.now();
+  const last = global.__karyakramLastTrashPurgeMs ?? 0;
+  if (now - last > 60 * 60 * 1000) {
+    global.__karyakramLastTrashPurgeMs = now;
+    try {
+      purgeExpiredTrash();
+    } catch {
+      // non-fatal
+    }
+  }
+}
 
 export async function GET(req: NextRequest) {
   try {
+    maybePurgeTrashHourly();
     const sp = req.nextUrl.searchParams;
     const cityIdRaw = sp.get('cityId');
     const typeIdRaw = sp.get('typeId');
     const fromLocRaw = sp.get('fromLocationId');
 
-    const items = await queryPrograms({
+    const allItems = await queryPrograms({
       dateFrom: sp.get('dateFrom') || undefined,
       dateTo: sp.get('dateTo') || undefined,
       expandDays: sp.get('expandDays') === 'true',
@@ -34,7 +54,34 @@ export async function GET(req: NextRequest) {
       fromLocationId: fromLocRaw ? Number(fromLocRaw) : null,
     });
 
-    return NextResponse.json({ items, count: items.length });
+    const total = allItems.length;
+    const pageSizeRaw = sp.get('pageSize');
+    const pageRaw = sp.get('page');
+
+    if (pageSizeRaw !== null && pageSizeRaw !== '' && pageSizeRaw !== 'all' && pageSizeRaw !== '0') {
+      const parsedSize = Math.min(500, Math.max(1, Number(pageSizeRaw) || 50));
+      const totalPages = Math.max(1, Math.ceil(total / parsedSize));
+      const page = Math.min(totalPages, Math.max(1, Number(pageRaw) || 1));
+      const start = (page - 1) * parsedSize;
+      const items = allItems.slice(start, start + parsedSize);
+      return NextResponse.json({
+        items,
+        count: total,
+        total,
+        page,
+        pageSize: parsedSize,
+        totalPages,
+      });
+    }
+
+    return NextResponse.json({
+      items: allItems,
+      count: total,
+      total,
+      page: 1,
+      pageSize: total || 0,
+      totalPages: 1,
+    });
   } catch (err) {
     console.error('GET /api/programs failed:', err);
     return NextResponse.json({ error: 'Failed to load programs' }, { status: 500 });

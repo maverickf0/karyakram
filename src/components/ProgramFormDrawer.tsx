@@ -19,10 +19,12 @@ import type {
   ProgramTypeDTO,
   TimeMode,
   UiLanguage,
+  VenueDTO,
 } from '@/lib/types';
 import { TranslitInput } from './TranslitInput';
 import { TitleAutocomplete } from './TitleAutocomplete';
 import { CityAutocomplete, type CityChoice } from './CityAutocomplete';
+import { VenueAutocomplete } from './VenueAutocomplete';
 
 interface ProgramFormDrawerProps {
   open: boolean;
@@ -103,19 +105,41 @@ export function ProgramFormDrawer({
   const [priority, setPriority] = useState<PriorityLevel>('normal');
   const [status, setStatus] = useState<ProgramStatus>('pending');
   const [delegatedTo, setDelegatedTo] = useState('');
-  const [stickyCityDate, setStickyCityDate] = useState(true);
+  const [stickyCityDate, setStickyCityDate] = useState(false);
+
+  useEffect(() => {
+    try {
+      setStickyCityDate(localStorage.getItem('ks_sticky_city_date') === 'true');
+    } catch {
+      // ignore storage failure
+    }
+  }, []);
 
   const [saving, setSaving] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [duplicates, setDuplicates] = useState<ProgramDTO[]>([]);
   const [localTypes, setLocalTypes] = useState<ProgramTypeDTO[]>(programTypes);
+  const [localLocations, setLocalLocations] = useState<LocationDTO[]>(locations);
+  const [savedVenues, setSavedVenues] = useState<VenueDTO[]>([]);
 
   useEffect(() => {
     setLocalTypes(programTypes);
   }, [programTypes]);
 
-  const cityGroups = locations.filter((l) => !l.parentId);
+  useEffect(() => {
+    setLocalLocations(locations);
+  }, [locations]);
+
+  useEffect(() => {
+    if (!open) return;
+    fetch('/api/venues', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.items)) setSavedVenues(d.items);
+      })
+      .catch(() => {});
+  }, [open]);
 
   const extraFilledCount = [
     programTypeId || customTypeInput ? '1' : '',
@@ -279,11 +303,13 @@ export function ProgramFormDrawer({
     }
 
     const phoneList = phoneInput
-      .split(/[,;/\s]+/)
+      .split(/[,;/]+/)
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const invalidPhones = phoneList.filter((raw) => {
+    const parsedValidPhones: string[] = [];
+    const invalidPhones: string[] = [];
+    for (const raw of phoneList) {
       const digits = raw.replace(/\D/g, '');
       const norm =
         digits.length === 12 && digits.startsWith('91')
@@ -291,10 +317,18 @@ export function ProgramFormDrawer({
           : digits.length === 11 && digits.startsWith('0')
             ? digits.slice(1)
             : digits;
-      return !/^[6-9]\d{9}$/.test(norm);
-    });
+      if (/^[6-9]\d{9}$/.test(norm)) {
+        if (!parsedValidPhones.includes(norm)) parsedValidPhones.push(norm);
+      } else {
+        invalidPhones.push(raw);
+      }
+    }
     if (invalidPhones.length > 0) {
       setErrorMsg(`सही 10 अंकों का फ़ोन नंबर लिखें / Invalid phone: ${invalidPhones.join(', ')}`);
+      return;
+    }
+    if (parsedValidPhones.length > 2) {
+      setErrorMsg('अधिकतम 2 फ़ोन नंबर ही जोड़ सकते हैं / Maximum 2 phone numbers allowed');
       return;
     }
 
@@ -313,7 +347,7 @@ export function ProgramFormDrawer({
       if (!resolvedLocationId && cityText) {
         const hiName = cityText;
         const enName = selectedCityEn.trim() || hiName;
-        const existingLoc = locations.find(
+        const existingLoc = localLocations.find(
           (l) =>
             l.nameHi.trim().toLowerCase() === hiName.toLowerCase() ||
             l.nameEn.trim().toLowerCase() === hiName.toLowerCase() ||
@@ -375,7 +409,7 @@ export function ProgramFormDrawer({
         hostNameEn: hostNameEn.trim(),
         hostRole: hostRole.trim(),
         contactPerson: contactPerson.trim(),
-        phoneNumbers: phoneList,
+        phoneNumbers: parsedValidPhones,
         venueHi: venueHi.trim(),
         venueEn: venueEn.trim(),
         addressDetail: addressDetail.trim(),
@@ -547,6 +581,13 @@ export function ProgramFormDrawer({
             programTypes={localTypes}
             onSelectType={(pt) => setProgramTypeId(pt.id)}
             onAddNewOption={handleAddNewProgramOption}
+            onDeleteOption={async (pt) => {
+              const res = await fetch(`/api/program-types/${pt.id}`, { method: 'DELETE' });
+              if (res.ok) {
+                setLocalTypes((prev) => prev.filter((x) => x.id !== pt.id));
+                if (programTypeId === pt.id) setProgramTypeId('');
+              }
+            }}
             placeholder="उदा. shaadi, katha, bhandara"
           />
 
@@ -593,17 +634,99 @@ export function ProgramFormDrawer({
           />
 
           <div className="lg:col-span-3">
-            <div className={labelRowCls}>
-              <label className={labelCls}>फ़ोन नं.</label>
-            </div>
-            <input
-              type="text"
-              autoComplete="off"
-              value={phoneInput}
-              onChange={(e) => setPhoneInput(e.target.value)}
-              placeholder="10 अंकों का नं."
-              className={inputCls}
-            />
+            {(() => {
+              const tokens = phoneInput
+                .split(/[,;/]+/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const valid: string[] = [];
+              const bad: Array<{ raw: string; len: number }> = [];
+              let hasDuplicate = false;
+              for (const raw of tokens) {
+                const digits = raw.replace(/\D/g, '');
+                const norm =
+                  digits.length === 12 && digits.startsWith('91')
+                    ? digits.slice(2)
+                    : digits.length === 11 && digits.startsWith('0')
+                      ? digits.slice(1)
+                      : digits;
+                if (/^[6-9]\d{9}$/.test(norm)) {
+                  if (valid.includes(norm)) {
+                    hasDuplicate = true;
+                  } else {
+                    valid.push(norm);
+                  }
+                } else {
+                  bad.push({ raw, len: norm.length });
+                }
+              }
+              const tooMany = valid.length > 2;
+              const hasError = bad.length > 0 || tooMany;
+              return (
+                <>
+                  <div className={labelRowCls}>
+                    <label className={labelCls}>फ़ोन नं. (अधिकतम 2)</label>
+                    {tooMany ? (
+                      <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-700">
+                        Max 2!
+                      </span>
+                    ) : bad.length > 0 ? (
+                      <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-700">
+                        {bad.length} गलत
+                      </span>
+                    ) : valid.length > 0 ? (
+                      <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                        ✓ {valid.length}/2
+                      </span>
+                    ) : null}
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="tel"
+                    autoComplete="off"
+                    value={phoneInput}
+                    onChange={(e) => {
+                      const cleaned = e.target.value.replace(/[^\d,\s+\-;/]/g, '');
+                      setPhoneInput(cleaned);
+                    }}
+                    placeholder="9575861077, 7479449442"
+                    className={`${inputCls} ${
+                      hasError
+                        ? 'border-red-500 bg-red-50/40 focus:border-red-600 focus:ring-red-200'
+                        : ''
+                    }`}
+                  />
+                  {tooMany && (
+                    <p className="mt-1 text-xs font-bold text-red-700">
+                      अधिकतम 2 फ़ोन नंबर ही जोड़ सकते हैं ({valid.length} लिखे गए)।
+                    </p>
+                  )}
+                  {!tooMany && bad.length > 0 && (
+                    <p className="mt-1 text-xs font-bold text-red-700">
+                      सही 10-अंक (6–9 से शुरू):{' '}
+                      {bad.map((b) => `${b.raw} (${b.len} अंक)`).join(', ')}
+                    </p>
+                  )}
+                  {!hasError && hasDuplicate && (
+                    <p className="mt-1 text-xs font-bold text-amber-700">
+                      एक ही नंबर दो बार लिखा है — केवल 1 बार सेव होगा।
+                    </p>
+                  )}
+                  {!hasError && valid.length === 2 && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {valid.map((num) => (
+                        <span
+                          key={num}
+                          className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800"
+                        >
+                          {num}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </div>
 
@@ -617,11 +740,16 @@ export function ProgramFormDrawer({
             </div>
             <CityAutocomplete
               value={cityQuery}
-              locations={locations}
+              locations={localLocations}
+              onCityCreated={(created) => {
+                setLocalLocations((prev) =>
+                  prev.some((l) => l.id === created.id) ? prev : [...prev, created]
+                );
+              }}
               onChangeText={(txt) => {
                 setCityQuery(txt);
                 setSelectedCityEn('');
-                const exact = locations.find(
+                const exact = localLocations.find(
                   (l) =>
                     l.nameHi.trim().toLowerCase() === txt.trim().toLowerCase() ||
                     l.nameEn.trim().toLowerCase() === txt.trim().toLowerCase()
@@ -637,12 +765,31 @@ export function ProgramFormDrawer({
             />
           </div>
 
-          <TranslitInput
+          <VenueAutocomplete
             className="lg:col-span-3"
             label="स्थान / पता"
             value={venueHi}
             onChange={setVenueHi}
-            placeholder="उदा. मंगल भवन"
+            locationId={locationId}
+            cityName={cityQuery.trim()}
+            venues={savedVenues}
+            onVenueCreated={(created) => {
+              setSavedVenues((prev) =>
+                prev.some((v) => v.id === created.id) ? prev : [...prev, created]
+              );
+            }}
+            onSelectVenue={(v) => {
+              if (!locationId && v.locationId) {
+                const matchLoc = localLocations.find((l) => l.id === v.locationId);
+                if (matchLoc) {
+                  setLocationId(matchLoc.id);
+                  setCityGroupId(matchLoc.parentId ?? matchLoc.id);
+                  setCityQuery(matchLoc.nameHi);
+                  setSelectedCityEn(matchLoc.nameEn);
+                }
+              }
+            }}
+            placeholder="उदा. मंगल भवन / गार्डन"
           />
 
           <div className="lg:col-span-3">
@@ -844,27 +991,12 @@ export function ProgramFormDrawer({
             </div>
 
             <TranslitInput
-              className="lg:col-span-6"
+              className="lg:col-span-9"
               label="विवरण / नोट्स"
               value={notes}
               onChange={setNotes}
               placeholder="अतिरिक्त जानकारी..."
             />
-
-            <div className="lg:col-span-3">
-              <div className={labelRowCls}>
-                <label className={labelCls}>शहर समूह (Print)</label>
-              </div>
-              <select
-                value={cityGroupId}
-                onChange={(e) => setCityGroupId(e.target.value ? Number(e.target.value) : '')}
-                className={inputCls}
-              >
-                {cityGroups.map((cg) => (
-                  <option key={cg.id} value={cg.id}>{cg.nameHi}</option>
-                ))}
-              </select>
-            </div>
 
             <div className="lg:col-span-3">
               <div className={labelRowCls}>
@@ -884,7 +1016,15 @@ export function ProgramFormDrawer({
                   <input
                     type="checkbox"
                     checked={stickyCityDate}
-                    onChange={(e) => setStickyCityDate(e.target.checked)}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setStickyCityDate(next);
+                      try {
+                        localStorage.setItem('ks_sticky_city_date', String(next));
+                      } catch {
+                        // ignore storage failure
+                      }
+                    }}
                     className="h-3.5 w-3.5 accent-[#1E3A5F]"
                   />
                   {t(lang, 'stickyLocation')}

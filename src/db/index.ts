@@ -31,6 +31,17 @@ CREATE TABLE IF NOT EXISTS locations (
   is_active INTEGER NOT NULL DEFAULT 1
 );
 
+CREATE TABLE IF NOT EXISTS venues (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  name_hi TEXT NOT NULL,
+  name_en TEXT NOT NULL DEFAULT '',
+  name_hinglish TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_venues_location ON venues(location_id);
+
 CREATE TABLE IF NOT EXISTS program_types (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name_hi TEXT NOT NULL,

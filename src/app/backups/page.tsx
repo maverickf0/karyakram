@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { formatDateRangeCompact, formatTimeDisplay, formatTimestampLocal } from '@/lib/i18n';
+import { RecycleBinSection } from '@/components/RecycleBinSection';
 import type { DbBackupFileDTO, ProgramDTO, SnapshotDTO } from '@/lib/types';
 
 export default function BackupsPage() {
@@ -351,6 +352,8 @@ export default function BackupsPage() {
           )}
         </div>
       </section>
+
+      <RecycleBinSection onToast={showToast} />
     </div>
   );
 }

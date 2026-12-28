@@ -14,6 +14,7 @@ export interface KaryaKramDesktopBridge {
   checkForUpdates: () => Promise<{ ok: boolean; error?: string; dev?: boolean }>;
   downloadUpdate: () => Promise<{ ok: boolean; error?: string }>;
   installUpdate: () => Promise<{ ok: boolean }>;
+  previewPrintPdf: (options?: { landscape?: boolean }) => Promise<{ ok: boolean; error?: string }>;
   onUpdateStatus: (cb: (status: DesktopUpdateStatus) => void) => () => void;
 }
 

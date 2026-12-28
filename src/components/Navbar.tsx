@@ -26,6 +26,7 @@ export function Navbar() {
   const pathname = usePathname();
   const { lang, setLang } = useApp();
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -36,8 +37,14 @@ export function Navbar() {
     return () => window.removeEventListener('karyakram:pending-count', handler);
   }, []);
 
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
   // Hide desktop navbar on the standalone mobile note app
   if (pathname.startsWith('/mobile')) return null;
+
+  const isNavigating = Boolean(pendingHref && pendingHref !== pathname);
 
   const links = [
     { href: '/', label: t(lang, 'navSchedule'), icon: CalendarDays, badge: 0 },
@@ -51,7 +58,14 @@ export function Navbar() {
   return (
     <header className="no-print sticky top-0 z-40 border-b-2 border-[#1E3A5F] bg-white shadow-sm">
       <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <Link href="/" className="flex items-center gap-3">
+        <Link
+          href="/"
+          prefetch
+          onClick={() => {
+            if (pathname !== '/') setPendingHref('/');
+          }}
+          className="flex items-center gap-3"
+        >
           <LogoMark size={40} />
           <span className="text-2xl font-bold tracking-tight text-[#1E3A5F]">
             {t(lang, 'appName')}
@@ -61,15 +75,20 @@ export function Navbar() {
         <nav className="flex flex-wrap items-center gap-1.5">
           {links.map((item) => {
             const Icon = item.icon;
+            const currentPath = pendingHref || pathname;
             const active =
               item.href === '/'
-                ? pathname === '/'
-                : pathname.startsWith(item.href);
+                ? currentPath === '/'
+                : currentPath.startsWith(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[15px] font-semibold transition ${
+                prefetch
+                onClick={() => {
+                  if (pathname !== item.href) setPendingHref(item.href);
+                }}
+                className={`flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[15px] font-semibold transition-colors duration-75 ${
                   active
                     ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
                     : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-100'
@@ -104,6 +123,12 @@ export function Navbar() {
           ))}
         </div>
       </div>
+
+      {isNavigating && (
+        <div className="h-[3px] w-full overflow-hidden bg-slate-200">
+          <div className="h-full w-1/2 animate-pulse bg-amber-500" />
+        </div>
+      )}
     </header>
   );
 }

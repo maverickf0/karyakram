@@ -41,8 +41,13 @@ export function TranslitInput({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [lastWord, setLastWord] = useState('');
   const [focused, setFocused] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const offlineEngine = useMemo(() => new OfflinePhoneticConnector(), []);
+
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [suggestions, focused]);
 
   useEffect(() => {
     if (!translitOn || !focused) {
@@ -92,6 +97,37 @@ export function TranslitInput({
     const next = idx >= 0 ? value.slice(0, idx) + hindiWord + ' ' : `${value}${hindiWord} `;
     onChange(next);
     setSuggestions([]);
+    setActiveIndex(-1);
+  };
+
+  const handleKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => {
+    if (!focused || suggestions.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+    } else if (e.key === 'ArrowRight' && activeIndex >= 0) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (e.key === 'ArrowLeft' && activeIndex >= 0) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+    } else if (e.key === 'Enter' && activeIndex >= 0 && suggestions[activeIndex]) {
+      e.preventDefault();
+      applySuggestion(suggestions[activeIndex]);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setSuggestions([]);
+      setActiveIndex(-1);
+    } else if (e.key === 'Tab') {
+      setFocused(false);
+      setActiveIndex(-1);
+    }
   };
 
   const baseInputClass =
@@ -134,8 +170,9 @@ export function TranslitInput({
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
           onChange={(e) => onChange(e.target.value)}
+          onKeyDown={handleKeyDown}
           onFocus={() => setFocused(true)}
-          onBlur={() => setTimeout(() => setFocused(false), 200)}
+          onBlur={() => setTimeout(() => { setFocused(false); setActiveIndex(-1); }, 200)}
           placeholder={placeholder}
           className={baseInputClass}
         />
@@ -148,8 +185,9 @@ export function TranslitInput({
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
           onChange={(e) => onChange(e.target.value)}
+          onKeyDown={handleKeyDown}
           onFocus={() => setFocused(true)}
-          onBlur={() => setTimeout(() => setFocused(false), 200)}
+          onBlur={() => setTimeout(() => { setFocused(false); setActiveIndex(-1); }, 200)}
           placeholder={placeholder}
           className={baseInputClass}
         />
@@ -159,26 +197,39 @@ export function TranslitInput({
         <div
           role="listbox"
           aria-label="Hinglish से हिन्दी सुझाव"
-          className="absolute left-0 right-0 top-full z-50 mt-1 flex flex-wrap gap-2 rounded-xl border-2 border-amber-400 bg-amber-50 p-2 shadow-lg"
+          className="absolute left-0 right-0 top-full z-50 mt-1 space-y-1.5 rounded-xl border-2 border-amber-400 bg-amber-50 p-2 shadow-lg"
         >
-          <span className="self-center px-1 text-sm font-bold text-amber-900">
-            {lastWord} →
-          </span>
-          {suggestions.map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="option"
-              aria-selected="false"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                applySuggestion(s);
-              }}
-              className="min-h-[38px] rounded-lg border border-amber-400 bg-white px-3.5 py-1 text-base font-bold text-slate-950 shadow-sm active:bg-amber-200 hover:bg-amber-100"
-            >
-              {s}
-            </button>
-          ))}
+          <div className="flex flex-wrap gap-2">
+            <span className="self-center px-1 text-sm font-bold text-amber-900">
+              {lastWord} →
+            </span>
+            {suggestions.map((s, idx) => {
+              const isActive = activeIndex === idx;
+              return (
+                <button
+                  key={`${s}-${idx}`}
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    applySuggestion(s);
+                  }}
+                  className={`min-h-[38px] rounded-lg border px-3.5 py-1 text-base font-bold shadow-sm transition-colors ${
+                    isActive
+                      ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                      : 'border-amber-400 bg-white text-slate-950 hover:bg-amber-100 active:bg-amber-200'
+                  }`}
+                >
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+          <div className="px-1 text-[11px] font-medium text-amber-900/80">
+            ↓↑ चुनें • Enter लागू करें • Esc बंद
+          </div>
         </div>
       )}
     </div>
