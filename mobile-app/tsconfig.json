@@ -17,5 +17,5 @@
       "next/link": ["./src/shims/next-link.tsx"]
     }
   },
-  "include": ["src", "../src/app/mobile/page.tsx", "../src/components/Logo.tsx", "../src/components/TranslitInput.tsx", "../src/components/TitleAutocomplete.tsx"]
+  "include": ["src", "../src/app/mobile/page.tsx", "../src/components/Logo.tsx", "../src/components/TranslitInput.tsx", "../src/components/TitleAutocomplete.tsx", "../src/components/VenueAutocomplete.tsx"]
 }

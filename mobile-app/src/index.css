@@ -4,6 +4,7 @@
 @source "../../../src/components/Logo.tsx";
 @source "../../../src/components/TranslitInput.tsx";
 @source "../../../src/components/TitleAutocomplete.tsx";
+@source "../../../src/components/VenueAutocomplete.tsx";
 
 html {
   font-size: 16px;

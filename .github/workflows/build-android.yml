@@ -10,6 +10,7 @@ on:
       - 'src/components/Logo.tsx'
       - 'src/components/TranslitInput.tsx'
       - 'src/components/TitleAutocomplete.tsx'
+      - 'src/components/VenueAutocomplete.tsx'
       - 'src/lib/**'
       - '.github/workflows/build-android.yml'
   workflow_dispatch:

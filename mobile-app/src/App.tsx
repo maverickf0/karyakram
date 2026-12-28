@@ -6,6 +6,7 @@ import { QrScannerModal } from './components/QrScannerModal';
 const STORAGE_CFG_KEY = 'ks_mobile_cfg_v1';
 const STORAGE_LOCS_KEY = 'ks_mobile_locs_v1';
 const STORAGE_TYPES_KEY = 'ks_mobile_types_v1';
+const STORAGE_VENUES_KEY = 'ks_mobile_venues_v1';
 const STORAGE_SKIPPED_KEY = 'ks_mobile_pair_skipped_v1';
 
 function isPairedConfig(): boolean {
@@ -119,6 +120,9 @@ export default function App() {
         }
         if (Array.isArray(data.programTypes)) {
           localStorage.setItem(STORAGE_TYPES_KEY, JSON.stringify(data.programTypes));
+        }
+        if (Array.isArray(data.venues)) {
+          localStorage.setItem(STORAGE_VENUES_KEY, JSON.stringify(data.venues));
         }
         showBanner('ok', '✓ ऑफिस PC से जुड़ गया! शहर और सुझाव अपडेट हो गए।');
       } else {

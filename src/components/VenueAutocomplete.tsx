@@ -17,6 +17,10 @@ interface VenueAutocompleteProps {
   onVenueCreated?: (created: VenueDTO) => void;
   label?: string;
   placeholder?: string;
+  offlineDirect?: boolean;
+  apiBaseUrl?: string;
+  hideManageLink?: boolean;
+  inputClassName?: string;
   className?: string;
 }
 
@@ -31,6 +35,10 @@ export function VenueAutocomplete({
   onVenueCreated,
   label = 'स्थान / पता',
   placeholder = 'उदा. मंगल भवन / गार्डन',
+  offlineDirect = false,
+  apiBaseUrl = '',
+  hideManageLink = false,
+  inputClassName = '',
   className = '',
 }: VenueAutocompleteProps) {
   const [open, setOpen] = useState(false);
@@ -103,6 +111,10 @@ export function VenueAutocomplete({
 
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(async () => {
+      if (offlineDirect) {
+        setWordSuggestions(await offlineEngine.transliterateWord(tail, 'hi'));
+        return;
+      }
       try {
         const res = await fetch(`/api/transliterate?q=${encodeURIComponent(tail)}&target=hi`);
         if (res.ok) {
@@ -116,12 +128,12 @@ export function VenueAutocomplete({
         // Fallback offline
       }
       setWordSuggestions(await offlineEngine.transliterateWord(tail, 'hi'));
-    }, 90);
+    }, offlineDirect ? 60 : 90);
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [value, open, translitOn, offlineEngine]);
+  }, [value, open, translitOn, offlineDirect, offlineEngine]);
 
   const showFlash = (msg: string) => {
     setFeedback(msg);
@@ -151,8 +163,9 @@ export function VenueAutocomplete({
       return;
     }
     setSaving(true);
+    const base = apiBaseUrl.replace(/\/+$/, '');
     try {
-      const res = await fetch('/api/venues', {
+      const res = await fetch(`${base}/api/venues`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -172,7 +185,24 @@ export function VenueAutocomplete({
       setActiveIndex(-1);
       showFlash('✓ स्थान सेव हो गया');
     } catch {
-      showFlash('सर्वर से संपर्क नहीं हो पाया');
+      if (offlineDirect) {
+        const localCreated: VenueDTO = {
+          id: Date.now(),
+          locationId: Number(locationId),
+          locationNameHi: cityName,
+          nameHi: clean,
+          nameEn: '',
+          nameHinglish: clean,
+          createdAt: new Date().toISOString(),
+        };
+        onVenueCreated?.(localCreated);
+        onChange(clean);
+        setOpen(false);
+        setActiveIndex(-1);
+        showFlash('✓ फ़ोन में सेव हो गया (सिंक पर PC पर जाएगा)');
+      } else {
+        showFlash('सर्वर से संपर्क नहीं हो पाया');
+      }
     } finally {
       setSaving(false);
     }
@@ -244,7 +274,10 @@ export function VenueAutocomplete({
           setOpen(true);
         }}
         placeholder={placeholder}
-        className="h-[46px] w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 text-[15px] font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15"
+        className={
+          inputClassName ||
+          'h-[46px] w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 text-[15px] font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15'
+        }
       />
 
       {feedback && (
@@ -364,13 +397,15 @@ export function VenueAutocomplete({
 
           <div className="sticky bottom-0 flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-500">
             <span>↑↓ चुनें • Enter</span>
-            <Link
-              href="/locations#venues"
-              onMouseDown={(e) => e.stopPropagation()}
-              className="font-bold text-[#1E3A5F] hover:underline"
-            >
-              स्थान सूची / हटाएँ →
-            </Link>
+            {!hideManageLink && (
+              <Link
+                href="/locations#venues"
+                onMouseDown={(e) => e.stopPropagation()}
+                className="font-bold text-[#1E3A5F] hover:underline"
+              >
+                स्थान सूची / हटाएँ →
+              </Link>
+            )}
           </div>
         </div>
       )}

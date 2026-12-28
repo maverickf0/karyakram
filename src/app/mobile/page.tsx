@@ -21,6 +21,7 @@ import {
 import { LogoMark } from '@/components/Logo';
 import { TranslitInput } from '@/components/TranslitInput';
 import { TitleAutocomplete } from '@/components/TitleAutocomplete';
+import { VenueAutocomplete } from '@/components/VenueAutocomplete';
 import {
   addDaysIso,
   formatDateRangeCompact,
@@ -30,7 +31,7 @@ import {
 } from '@/lib/i18n';
 import { normalizeIndianPhone } from '@/lib/validation';
 import { OFFLINE_CITIES } from '@/lib/india-cities';
-import type { LocationDTO, ProgramTypeDTO, TimeMode } from '@/lib/types';
+import type { LocationDTO, ProgramTypeDTO, TimeMode, VenueDTO } from '@/lib/types';
 
 interface LocalMobileNote {
   clientNoteId: string;
@@ -60,6 +61,7 @@ const STORAGE_NOTES_KEY = 'ks_mobile_notes_v1';
 const STORAGE_CFG_KEY = 'ks_mobile_cfg_v1';
 const STORAGE_LOCS_KEY = 'ks_mobile_locs_v1';
 const STORAGE_TYPES_KEY = 'ks_mobile_types_v1';
+const STORAGE_VENUES_KEY = 'ks_mobile_venues_v1';
 
 const TITLE_PRESETS = [
   'लड़के की शादी (वर की शादी)',
@@ -106,6 +108,7 @@ function MobileAppInner() {
   const [notes, setNotes] = useState<LocalMobileNote[]>([]);
   const [cachedLocs, setCachedLocs] = useState<LocationDTO[]>([]);
   const [cachedTypes, setCachedTypes] = useState<ProgramTypeDTO[]>([]);
+  const [cachedVenues, setCachedVenues] = useState<VenueDTO[]>([]);
   const [cfg, setCfg] = useState<PhoneConfig>({
     serverUrl: '',
     pin: '',
@@ -163,6 +166,13 @@ function MobileAppInner() {
     try {
       const savedTypes = JSON.parse(localStorage.getItem(STORAGE_TYPES_KEY) || '[]');
       if (Array.isArray(savedTypes)) setCachedTypes(savedTypes);
+    } catch {
+      // ignore
+    }
+
+    try {
+      const savedVenues = JSON.parse(localStorage.getItem(STORAGE_VENUES_KEY) || '[]');
+      if (Array.isArray(savedVenues)) setCachedVenues(savedVenues);
     } catch {
       // ignore
     }
@@ -404,6 +414,10 @@ function MobileAppInner() {
       if (Array.isArray(data.programTypes)) {
         setCachedTypes(data.programTypes);
         localStorage.setItem(STORAGE_TYPES_KEY, JSON.stringify(data.programTypes));
+      }
+      if (Array.isArray(data.venues)) {
+        setCachedVenues(data.venues);
+        localStorage.setItem(STORAGE_VENUES_KEY, JSON.stringify(data.venues));
       }
       if (data.pinValid === false) {
         showToast('PC मिला, पर 6-अंकीय PIN गलत है!');
@@ -951,14 +965,44 @@ function MobileAppInner() {
             )}
           </fieldset>
 
-          {/* 6. Venue */}
-          <TranslitInput
+          {/* 6. Venue (with city-scoped saved gardens & past venues!) */}
+          <VenueAutocomplete
             id="m-venue"
             label="6. स्थान / पता"
             offlineDirect
+            hideManageLink
+            apiBaseUrl={cfg.serverUrl}
             value={venueHi}
             onChange={setVenueHi}
-            placeholder="उदा. mangal bhawan, ward 12"
+            locationId={
+              (() => {
+                const match = cachedLocs.find(
+                  (l) =>
+                    l.nameHi.trim().toLowerCase() === locationText.trim().toLowerCase() ||
+                    l.nameEn.trim().toLowerCase() === locationText.trim().toLowerCase()
+                );
+                return match ? match.id : '';
+              })()
+            }
+            cityName={locationText === '__other__' ? customCity.trim() : locationText.trim()}
+            venues={cachedVenues}
+            onVenueCreated={(created) => {
+              const next = cachedVenues.some((v) => v.id === created.id)
+                ? cachedVenues
+                : [...cachedVenues, created];
+              setCachedVenues(next);
+              try {
+                localStorage.setItem(STORAGE_VENUES_KEY, JSON.stringify(next));
+              } catch {
+                // ignore
+              }
+            }}
+            onSelectVenue={(v) => {
+              if (!locationText && v.locationNameHi) {
+                setLocationText(v.locationNameHi);
+              }
+            }}
+            placeholder="उदा. mangal bhawan / गार्डन"
             inputClassName={inputCls}
           />
 
