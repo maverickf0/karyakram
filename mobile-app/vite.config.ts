@@ -10,6 +10,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   define: {
     'process.env': {},
+    __MOBILE_APP_VERSION__: JSON.stringify(process.env.MOBILE_VERSION || '1.0.0'),
   },
   resolve: {
     dedupe: ['react', 'react-dom'],

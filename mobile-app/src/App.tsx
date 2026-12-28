@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { QrCode, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import MobileNotesPage from '@/app/mobile/page';
 import { QrScannerModal } from './components/QrScannerModal';
+import { MobileUpdateBanner } from './components/MobileUpdateBanner';
 
 const STORAGE_CFG_KEY = 'ks_mobile_cfg_v1';
 const STORAGE_LOCS_KEY = 'ks_mobile_locs_v1';
@@ -138,6 +139,7 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-[#f5f5f2]">
+      <MobileUpdateBanner />
       {banner && (
         <div
           className={`fixed left-3 right-3 top-3 z-[90] mx-auto flex max-w-md items-center gap-2 rounded-xl border-2 px-4 py-3 text-sm font-bold shadow-xl ${

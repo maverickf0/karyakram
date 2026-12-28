@@ -46,6 +46,8 @@ jobs:
 
       - name: Typecheck & build offline mobile bundle
         working-directory: mobile-app
+        env:
+          MOBILE_VERSION: 1.0.${{ github.run_number }}
         run: |
           npm run typecheck
           npm run build
