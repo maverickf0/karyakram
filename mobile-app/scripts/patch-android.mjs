@@ -56,3 +56,44 @@ if (fs.existsSync(icon512) && fs.existsSync(resDir)) {
   }
   console.log('Copied app icons to Android mipmap folders.');
 }
+
+// Ensure versionCode & versionName increment cleanly on every CI build
+// and wire optional permanent release keystore signing when provided by env vars.
+const buildGradlePath = path.join(appRoot, 'android', 'app', 'build.gradle');
+if (fs.existsSync(buildGradlePath)) {
+  let gradle = fs.readFileSync(buildGradlePath, 'utf8');
+  const verCode = Math.max(1, Number(process.env.MOBILE_VERSION_CODE || 1));
+  const verName = String(process.env.MOBILE_VERSION || '1.0.0').replace(/^v/, '');
+
+  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${verCode}`);
+  gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${verName}"`);
+
+  if (
+    process.env.ANDROID_KEYSTORE_PATH &&
+    process.env.ANDROID_KEYSTORE_PASSWORD &&
+    process.env.ANDROID_KEY_ALIAS &&
+    process.env.ANDROID_KEY_PASSWORD &&
+    !gradle.includes('signingConfigs {')
+  ) {
+    const signingBlock = `
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
+`;
+    gradle = gradle.replace('buildTypes {', `${signingBlock}\n    buildTypes {`);
+    gradle = gradle.replace(
+      /(buildTypes\s*\{\s*release\s*\{)/,
+      '$1\n            signingConfig signingConfigs.release'
+    );
+    console.log('Wired permanent release signing config into app/build.gradle.');
+  }
+
+  fs.writeFileSync(buildGradlePath, gradle, 'utf8');
+  console.log(`Updated app/build.gradle versionCode=${verCode}, versionName="${verName}".`);
+}
+
