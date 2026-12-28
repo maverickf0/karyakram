@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@source "../../src";
+@source "../../../src/app/mobile";
+@source "../../../src/components/Logo.tsx";
+@source "../../../src/components/TranslitInput.tsx";
+@source "../../../src/components/TitleAutocomplete.tsx";
+
+html {
+  font-size: 16px;
+}
+
+body {
+  font-family: "Mukta", "Noto Sans Devanagari", "Nirmala UI", system-ui, sans-serif;
+  background-color: #f5f5f2;
+  color: #111827;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+input,
+select,
+textarea,
+button {
+  font-family: inherit;
+}
