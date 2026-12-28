@@ -216,9 +216,51 @@ function MobileAppInner() {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
 
+    // Automatically refresh cities, program types & saved venues from the paired PC on launch!
+    const refreshCatalogSilent = async () => {
+      const base = (loadedCfg.serverUrl || '').replace(/\/+$/, '');
+      if (!base || !navigator.onLine) return;
+      if (/^https?:\/\/localhost(?::\d+)?$/i.test(base) && typeof window !== 'undefined' && window.location.protocol !== 'http:') return;
+      try {
+        const res = await fetch(`${base}/api/mobile/ping?pin=${encodeURIComponent(loadedCfg.pin)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.locations)) {
+          const mapped: LocationDTO[] = data.locations.map(
+            (l: { id: number; nameHi: string; nameEn: string; aliases: string[] }) => ({
+              ...l,
+              parentId: null,
+              type: 'town',
+              latitude: null,
+              longitude: null,
+              sortOrder: 100,
+              isActive: true,
+            })
+          );
+          setCachedLocs(mapped);
+          localStorage.setItem(STORAGE_LOCS_KEY, JSON.stringify(mapped));
+        }
+        if (Array.isArray(data.programTypes)) {
+          setCachedTypes(data.programTypes);
+          localStorage.setItem(STORAGE_TYPES_KEY, JSON.stringify(data.programTypes));
+        }
+        if (Array.isArray(data.venues)) {
+          setCachedVenues(data.venues);
+          localStorage.setItem(STORAGE_VENUES_KEY, JSON.stringify(data.venues));
+        }
+      } catch {
+        // Offline or away from office Wi-Fi — keep cached data silently
+      }
+    };
+    refreshCatalogSilent();
+
+    const onReconnect = () => refreshCatalogSilent();
+    window.addEventListener('online', onReconnect);
+
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onReconnect);
       window.removeEventListener('beforeinstallprompt', onInstall);
     };
   }, [pinFromQr]);
@@ -387,6 +429,34 @@ function MobileAppInner() {
     persistNotes(notes.filter((n) => n.syncStatus === 'pending'));
   };
 
+  const applyCatalogSnapshot = (payload: {
+    locations?: Array<{ id: number; nameHi: string; nameEn: string; aliases: string[] }>;
+    programTypes?: ProgramTypeDTO[];
+    venues?: VenueDTO[];
+  }) => {
+    if (Array.isArray(payload.locations)) {
+      const mapped: LocationDTO[] = payload.locations.map((l) => ({
+        ...l,
+        parentId: null,
+        type: 'town',
+        latitude: null,
+        longitude: null,
+        sortOrder: 100,
+        isActive: true,
+      }));
+      setCachedLocs(mapped);
+      localStorage.setItem(STORAGE_LOCS_KEY, JSON.stringify(mapped));
+    }
+    if (Array.isArray(payload.programTypes)) {
+      setCachedTypes(payload.programTypes);
+      localStorage.setItem(STORAGE_TYPES_KEY, JSON.stringify(payload.programTypes));
+    }
+    if (Array.isArray(payload.venues)) {
+      setCachedVenues(payload.venues);
+      localStorage.setItem(STORAGE_VENUES_KEY, JSON.stringify(payload.venues));
+    }
+  };
+
   const testConnection = async () => {
     const base = cfg.serverUrl.replace(/\/+$/, '');
     try {
@@ -396,33 +466,11 @@ function MobileAppInner() {
         return;
       }
       const data = await res.json();
-      if (Array.isArray(data.locations)) {
-        const mapped: LocationDTO[] = data.locations.map(
-          (l: { id: number; nameHi: string; nameEn: string; aliases: string[] }) => ({
-            ...l,
-            parentId: null,
-            type: 'town',
-            latitude: null,
-            longitude: null,
-            sortOrder: 100,
-            isActive: true,
-          })
-        );
-        setCachedLocs(mapped);
-        localStorage.setItem(STORAGE_LOCS_KEY, JSON.stringify(mapped));
-      }
-      if (Array.isArray(data.programTypes)) {
-        setCachedTypes(data.programTypes);
-        localStorage.setItem(STORAGE_TYPES_KEY, JSON.stringify(data.programTypes));
-      }
-      if (Array.isArray(data.venues)) {
-        setCachedVenues(data.venues);
-        localStorage.setItem(STORAGE_VENUES_KEY, JSON.stringify(data.venues));
-      }
+      applyCatalogSnapshot(data);
       if (data.pinValid === false) {
         showToast('PC मिला, पर 6-अंकीय PIN गलत है!');
       } else {
-        showToast('✓ ऑफिस PC से कनेक्शन सफल! शहर सूची अपडेट हुई।');
+        showToast('✓ ऑफिस PC से कनेक्शन सफल! शहर, सुझाव और गार्डन अपडेट हो गए।');
       }
     } catch {
       showToast('PC नहीं मिला — क्या दोनों एक ही ऑफिस Wi-Fi पर हैं?');
@@ -463,8 +511,11 @@ function MobileAppInner() {
         syncedSet.has(n.clientNoteId) ? { ...n, syncStatus: 'synced' as const } : n
       );
       persistNotes(updated);
+      if (data.catalog) {
+        applyCatalogSnapshot(data.catalog);
+      }
       showToast(
-        `✓ ${data.createdCount} कार्यक्रम ऑफिस PC पर पहुँच गए!` +
+        `✓ ${data.createdCount} कार्यक्रम ऑफिस PC पर पहुँच गए और सूचियाँ अपडेट हुईं!` +
           (data.autoImportedCount > 0 ? ` (${data.autoImportedCount} सीधे सूची में जुड़े)` : '')
       );
     } catch {
@@ -1197,7 +1248,7 @@ function MobileAppInner() {
       </main>
 
       {/* Big Accessible Sticky Bottom Sync Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 border-t-2 border-slate-300 bg-white p-3 shadow-lg">
+      <div className="fixed bottom-0 left-0 right-0 z-40 border-t-2 border-slate-300 bg-white p-3 shadow-lg">
         <div className="mx-auto max-w-lg">
           <button
             type="button"

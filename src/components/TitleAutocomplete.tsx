@@ -251,7 +251,7 @@ export function TitleAutocomplete({
         <div
           ref={listRef}
           role="listbox"
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border-2 border-slate-300 bg-white shadow-xl"
+          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border-2 border-slate-300 bg-white shadow-xl"
         >
           {wordSuggestions.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-amber-200 bg-amber-50 p-2">

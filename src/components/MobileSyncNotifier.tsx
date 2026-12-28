@@ -85,7 +85,7 @@ export function MobileSyncNotifier() {
     <div
       role="status"
       aria-live="polite"
-      className="no-print fixed bottom-6 right-6 z-50 w-[92vw] max-w-md overflow-hidden rounded-2xl border-2 border-emerald-600 bg-white shadow-2xl"
+      className="no-print fixed bottom-6 right-6 z-[60] w-[92vw] max-w-md overflow-hidden rounded-2xl border-2 border-emerald-600 bg-white shadow-2xl"
     >
       <div className="flex items-start gap-3 p-4">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">

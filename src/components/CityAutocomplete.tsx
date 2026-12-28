@@ -280,7 +280,7 @@ export function CityAutocomplete({
         <div
           ref={listRef}
           role="listbox"
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-lg border-2 border-slate-300 bg-white shadow-xl"
+          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border-2 border-slate-300 bg-white shadow-xl"
         >
           {suggestions.map((c, idx) => {
             const isActive = activeIndex === idx;
@@ -356,7 +356,7 @@ export function CityAutocomplete({
       )}
 
       {addFormOpen && (
-        <div className="absolute left-0 top-full z-50 mt-1.5 w-full min-w-[290px] space-y-2.5 rounded-xl border-2 border-[#1E3A5F] bg-white p-3 shadow-2xl">
+        <div className="absolute left-0 top-full z-30 mt-1.5 w-full min-w-[290px] space-y-2.5 rounded-xl border-2 border-[#1E3A5F] bg-white p-3 shadow-2xl">
           <div className="flex items-center justify-between">
             <span className="text-sm font-bold text-[#1E3A5F]">नया शहर जोड़ें (दोनों भाषा)</span>
             <button

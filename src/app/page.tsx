@@ -341,7 +341,7 @@ export default function ScheduleBoardPage() {
             className="w-full rounded-lg border-2 border-slate-300 bg-slate-50 py-3 pl-12 pr-4 text-lg font-medium text-slate-900 placeholder:text-slate-500 focus:border-[#1E3A5F] focus:bg-white focus:outline-none"
           />
           {searchFocused && citySuggestions.length > 0 && (
-            <div role="listbox" className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-lg border-2 border-slate-300 bg-white shadow-lg">
+            <div role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-lg border-2 border-slate-300 bg-white shadow-lg">
               {citySuggestions.map((loc, idx) => {
                 const isActive = searchActiveIdx === idx;
                 return (

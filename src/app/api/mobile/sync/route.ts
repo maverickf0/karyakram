@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getMobileCatalog } from '@/lib/mobile-catalog';
 import { ensureSyncPin, ingestMobileNotes, type IncomingMobileNote } from '@/lib/sync-service';
 
 export async function POST(req: NextRequest) {
@@ -21,6 +22,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       ...result,
+      catalog: getMobileCatalog(),
     });
   } catch (err) {
     console.error('POST /api/mobile/sync failed:', err);

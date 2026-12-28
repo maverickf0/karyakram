@@ -197,7 +197,7 @@ export function TranslitInput({
         <div
           role="listbox"
           aria-label="Hinglish से हिन्दी सुझाव"
-          className="absolute left-0 right-0 top-full z-50 mt-1 space-y-1.5 rounded-xl border-2 border-amber-400 bg-amber-50 p-2 shadow-lg"
+          className="absolute left-0 right-0 top-full z-30 mt-1 space-y-1.5 rounded-xl border-2 border-amber-400 bg-amber-50 p-2 shadow-lg"
         >
           <div className="flex flex-wrap gap-2">
             <span className="self-center px-1 text-sm font-bold text-amber-900">
