@@ -53,13 +53,20 @@ export function VenueAutocomplete({
   const offlineEngine = useMemo(() => new OfflinePhoneticConnector(), []);
 
   // Show only the selected city's saved venues when a city is selected;
-  // otherwise show all saved venues tagged with their city name.
+  // fallback to matching by cityName if locationId isn't hydrated yet.
   const cityPool = useMemo(() => {
     if (locationId) {
       return venues.filter((v) => v.locationId === Number(locationId));
     }
+    const cleanCity = (cityName || '').trim().toLowerCase();
+    if (cleanCity) {
+      const byName = venues.filter(
+        (v) => (v.locationNameHi || '').trim().toLowerCase() === cleanCity
+      );
+      if (byName.length > 0) return byName;
+    }
     return venues;
-  }, [venues, locationId]);
+  }, [venues, locationId, cityName]);
 
   const matchedVenues = useMemo(() => {
     const q = value.trim().toLowerCase();
